@@ -2357,6 +2357,13 @@ namespace JoinFS
                     {
                         // search for all xsb_aircraft files
                         SearchForFiles(cslFolder, "xsb_aircraft.txt", pathList, 0);
+
+                        // this scan reads every file below; the plugin would read only this one (#233)
+                        string maskingFile = XPlaneCslFolder.MaskingModelFile(simFolder);
+                        if (maskingFile != null)
+                        {
+                            main.MonitorEvent(string.Format(Resources.Strings.CslFolderMasked, maskingFile));
+                        }
                     }
                     else
                     {
@@ -4033,6 +4040,14 @@ namespace JoinFS
                 if (main.settingsGenerateCsl && XPlaneCslFolder.NeedsGeneration(simFolder))
                 {
                     StartBackgroundScan(true);
+                }
+
+                // a model file directly in the CSL folder leaves X-Plane without models (#233): the
+                // plugin no longer crashes on it, so this is the only sign the user gets
+                string maskingFile = XPlaneCslFolder.MaskingModelFile(simFolder);
+                if (maskingFile != null)
+                {
+                    main.ShowMessage(string.Format(Resources.Strings.CslFolderMasked, maskingFile));
                 }
 #endif
             }

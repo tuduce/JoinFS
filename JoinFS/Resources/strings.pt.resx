@@ -786,6 +786,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Gerar pinturas (um modelo por pintura)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>O X-Plane não mostrará as aeronaves dos outros pilotos: o arquivo {0} está diretamente na pasta CSL do JoinFS e oculta todos os pacotes CSL das pastas abaixo dela. Mova-o, juntamente com as pastas do seu pacote, para uma pasta própria dentro da pasta CSL (ou exclua-o) e reinicie o X-Plane.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>Ainda não existem modelos CSL. Marque &quot;Gerar objetos CSL para as aeronaves instaladas&quot; e faça a varredura novamente.</value>
   </data>

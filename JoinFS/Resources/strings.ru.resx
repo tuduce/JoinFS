@@ -786,6 +786,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Создавать ливреи (одна модель на ливрею)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>X-Plane не покажет самолёты других пилотов: файл {0} лежит прямо в папке CSL JoinFS и скрывает все пакеты CSL в папках под ней. Переместите его вместе с папками его пакета в отдельную папку внутри папки CSL (или удалите его) и перезапустите X-Plane.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>Моделей CSL пока нет. Включите «Создавать объекты CSL для установленных самолётов» и повторите сканирование.</value>
   </data>

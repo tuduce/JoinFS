@@ -94,6 +94,32 @@ namespace JoinFS
         }
 
         /// <summary>
+        /// The model file lying directly in the CSL folder, else null. XPMP2 stops descending at the
+        /// first folder holding one, so such a file is the only one the plugin reads: every package
+        /// below it, the shipped default included, is hidden, and with no usable entry in it X-Plane
+        /// has no model to show other pilots with (#233).
+        /// </summary>
+        public static string MaskingModelFile(string simFolder)
+        {
+            if (string.IsNullOrWhiteSpace(simFolder))
+            {
+                return null;
+            }
+
+            string cslFolder = Path.Combine(PluginFolder(simFolder), "Resources", "CSL");
+            try
+            {
+                return Directory.Exists(cslFolder)
+                    ? Directory.EnumerateFiles(cslFolder, ModelFileName, new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, IgnoreInaccessible = true }).FirstOrDefault()
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// True when a model file is in the package folder or a few folders below it
         /// </summary>
         static bool HasModelFile(string package)

@@ -804,6 +804,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Generate liveries (one model per livery)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>X-Plane will show no other pilots' aircraft: the file {0} lies directly in the JoinFS CSL folder and hides every CSL package in the folders below it. Move it, together with the folders of its pack, into a folder of its own inside the CSL folder (or delete it), then restart X-Plane.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>No CSL models exist yet. Tick &quot;Generate CSL objects for installed aircraft&quot; and scan again.</value>
   </data>

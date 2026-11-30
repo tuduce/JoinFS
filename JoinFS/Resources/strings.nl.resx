@@ -786,6 +786,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Liveries genereren (één model per livery)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>X-Plane toont geen vliegtuigen van andere piloten: het bestand {0} staat direct in de CSL-map van JoinFS en verbergt alle CSL-pakketten in de mappen daaronder. Verplaats het, samen met de mappen van zijn pakket, naar een eigen map binnen de CSL-map (of verwijder het) en start X-Plane opnieuw.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>Er zijn nog geen CSL-modellen. Vink &quot;CSL-objecten genereren voor geïnstalleerde vliegtuigen&quot; aan en scan opnieuw.</value>
   </data>

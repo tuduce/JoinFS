@@ -786,6 +786,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Genera le livree (un modello per livrea)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>X-Plane non mostrerà gli aerei degli altri piloti: il file {0} si trova direttamente nella cartella CSL di JoinFS e nasconde tutti i pacchetti CSL nelle cartelle sottostanti. Spostalo, insieme alle cartelle del suo pacchetto, in una cartella a sé dentro la cartella CSL (oppure eliminalo), poi riavvia X-Plane.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>Non esistono ancora modelli CSL. Seleziona «Genera oggetti CSL per gli aerei installati» ed esegui di nuovo la scansione.</value>
   </data>
