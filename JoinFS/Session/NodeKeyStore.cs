@@ -2,6 +2,7 @@ using JoinFS.Net;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 
 namespace JoinFS
 {
@@ -18,6 +19,10 @@ namespace JoinFS
     /// version u8 (1), private key 32 bytes, public key 64 bytes, port u16 LE. An unreadable file gets a
     /// new key. When no slot is free (more instances than slots, a read-only folder) the key lasts for
     /// this run only.
+    ///
+    /// A platform that cannot make P-256 keys (Wine's CNG key storage, issue #232) runs without a key:
+    /// <see cref="Claim"/> returns null, the node has no kind-2 name and takes part only by its IPv4
+    /// address. No wire carries the key yet, so nothing else is lost.
     /// </summary>
     public sealed class NodeKeyStore : IDisposable
     {
@@ -26,19 +31,23 @@ namespace JoinFS
 
         readonly string folder;
         readonly ISessionLog log;
+        readonly Func<NodeKey> generate;
 
         FileStream held;
         int slot = -1;
         NodeKey key;
         int port;
+        bool unavailable;
 
-        public NodeKeyStore(string folder, ISessionLog log)
+        /// <param name="generate">Makes a new key; tests replace it, the app passes none (<see cref="NodeKey.Generate"/>).</param>
+        public NodeKeyStore(string folder, ISessionLog log, Func<NodeKey> generate = null)
         {
             this.folder = folder;
             this.log = log;
+            this.generate = generate ?? NodeKey.Generate;
         }
 
-        /// <summary>The key, or null until <see cref="Claim"/>.</summary>
+        /// <summary>The key, or null until <see cref="Claim"/> or when the platform cannot make one.</summary>
         public NodeKey Key => key;
 
         /// <summary>The slot held, or -1 (no key yet, or a key for this run only).</summary>
@@ -48,10 +57,14 @@ namespace JoinFS
 
         /// <summary>
         /// Take a slot and its key for the UDP port this instance is bound to (the first call), or record
-        /// the new port in the slot already held.
+        /// the new port in the slot already held. Null when the platform cannot make a key.
         /// </summary>
         public NodeKey Claim(int port)
         {
+            if (unavailable)
+            {
+                return null;
+            }
             if (key == null)
             {
                 this.port = port;
@@ -112,7 +125,10 @@ namespace JoinFS
 
             if (chosen < 0)
             {
-                key = NodeKey.Generate();
+                if (!TryGenerate())
+                {
+                    return;
+                }
                 log.Event("No free node key slot in " + folder + ": the node key " + key.Id + " is for this run only");
                 return;
             }
@@ -120,7 +136,12 @@ namespace JoinFS
             (slot, held, key, _) = free[chosen];
             if (key == null)
             {
-                key = NodeKey.Generate();
+                if (!TryGenerate())
+                {
+                    // keep no slot: there is nothing to write in it
+                    Dispose();
+                    return;
+                }
                 log.Event("Node key " + key.Id + " created in slot " + slot);
             }
             else
@@ -128,6 +149,22 @@ namespace JoinFS
                 log.Event("Node key " + key.Id + " from slot " + slot);
             }
             Write();
+        }
+
+        bool TryGenerate()
+        {
+            try
+            {
+                key = generate();
+                return true;
+            }
+            catch (CryptographicException ex)
+            {
+                key = null;
+                unavailable = true;
+                log.Event("No node key on this platform (" + ex.Message + "): this node takes part by its IPv4 address only");
+                return false;
+            }
         }
 
         FileStream Open(int index)

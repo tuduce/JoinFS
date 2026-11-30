@@ -124,6 +124,43 @@ namespace JoinFS.Tests.Session
             Assert.Equal(moved, d.Claim(6200).Id);
         }
 
+        // Wine's CNG key storage cannot make P-256 keys (issue #232)
+        static NodeKey NoP256() => throw new System.Security.Cryptography.CryptographicException("Unknown error (0x80090029)");
+
+        [Fact]
+        public void PlatformWithoutP256_RunsWithoutAKey()
+        {
+            using NodeKeyStore store = new(folder, log, NoP256);
+
+            Assert.Null(store.Claim(6112));
+            Assert.Null(store.Key);
+            Assert.Equal(-1, store.Slot);
+            Assert.Contains(log.Events, e => e.Contains("No node key") && e.Contains("0x80090029"));
+        }
+
+        [Fact]
+        public void PlatformWithoutP256_TriesOnceAndLogsOnce()
+        {
+            using NodeKeyStore store = new(folder, log, NoP256);
+            store.Claim(6112);
+
+            // moving to another port
+            Assert.Null(store.Claim(6113));
+            Assert.Single(log.Events, e => e.Contains("No node key"));
+        }
+
+        [Fact]
+        public void PlatformWithoutP256_LeavesTheSlotFree()
+        {
+            using NodeKeyStore keyless = new(folder, log, NoP256);
+            keyless.Claim(6112);
+
+            using NodeKeyStore other = Store();
+
+            Assert.NotNull(other.Claim(6113));
+            Assert.Equal(0, other.Slot);
+        }
+
         [Fact]
         public void OnlyTheSlotsInUseHaveFiles()
         {
