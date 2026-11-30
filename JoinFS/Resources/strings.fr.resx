@@ -786,6 +786,9 @@
   <data name="GenerateLiveries" xml:space="preserve">
     <value>Générer les livrées (un modèle par livrée)</value>
   </data>
+  <data name="CslFolderMasked" xml:space="preserve">
+    <value>X-Plane n'affichera aucun avion des autres pilotes : le fichier {0} se trouve directement dans le dossier CSL de JoinFS et masque tous les paquets CSL des dossiers en dessous. Déplacez-le, avec les dossiers de son paquet, dans un dossier à part à l'intérieur du dossier CSL (ou supprimez-le), puis redémarrez X-Plane.</value>
+  </data>
   <data name="ScanNoCslHint" xml:space="preserve">
     <value>Aucun modèle CSL n&apos;existe encore. Cochez « Générer des objets CSL pour les avions installés » et relancez l&apos;analyse.</value>
   </data>

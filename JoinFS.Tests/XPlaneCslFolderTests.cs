@@ -144,4 +144,37 @@ public class XPlaneCslFolderTests : IDisposable
     {
         Assert.False(XPlaneCslFolder.NeedsGeneration(folder));
     }
+
+    [Fact]
+    public void MaskingModelFile_NoCslFolder_ReturnsNull()
+    {
+        Assert.Null(XPlaneCslFolder.MaskingModelFile(simFolder));
+    }
+
+    [Fact]
+    public void MaskingModelFile_ModelFilesOnlyInPackages_ReturnsNull()
+    {
+        AddPackage("BB_GA");
+        AddPackage("C172");
+
+        Assert.Null(XPlaneCslFolder.MaskingModelFile(simFolder));
+    }
+
+    [Fact]
+    public void MaskingModelFile_ModelFileDirectlyInCslFolder_ReturnsItsPath()
+    {
+        // issue #233: XPMP2 reads that file only and loads none of the packages below it
+        AddPackage("BB_GA");
+        File.WriteAllText(Path.Combine(CslFolder, "xsb_aircraft.txt"), "EXPORT_NAME __Jacques_mil_jet_CSL");
+
+        Assert.Equal(Path.Combine(CslFolder, "xsb_aircraft.txt"), XPlaneCslFolder.MaskingModelFile(simFolder));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void MaskingModelFile_BlankFolder_ReturnsNull(string? folder)
+    {
+        Assert.Null(XPlaneCslFolder.MaskingModelFile(folder));
+    }
 }

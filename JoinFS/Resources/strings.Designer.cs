@@ -493,6 +493,15 @@ namespace JoinFS.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to X-Plane will show no other pilots' aircraft: the file {0} lies directly in the JoinFS CSL folder and hides every CSL package in the folders below it. ....
+        /// </summary>
+        internal static string CslFolderMasked {
+            get {
+                return ResourceManager.GetString("CslFolderMasked", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to No CSL models exist yet. Tick "Generate CSL objects for installed aircraft" and scan again..
         /// </summary>
         internal static string ScanNoCslHint {

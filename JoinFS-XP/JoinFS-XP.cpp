@@ -662,6 +662,10 @@ static Link::ObjectVelocityMsg pendingVelocity;
 
 // injected aircraft
 static InjectedAircraft* injectedAircraft[MAX_AIRCRAFT];
+// the model each empty slot last failed to create (XPMP2 found no CSL model for it). The app
+// repeats MODEL with every update, so a failed slot is only retried once the model changes or the
+// slot is removed, instead of filling Log.txt on every message.
+static std::string failedModel[MAX_AIRCRAFT];
 
 static XPLMDataRef dr_elevator;
 static XPLMDataRef dr_aileron;
@@ -980,6 +984,7 @@ void OnDisconnect()
 			delete injectedAircraft[i];
 			injectedAircraft[i] = NULL;
 		}
+		failedModel[i].clear();
     }
 }
 
@@ -1080,16 +1085,41 @@ void OnModel(Link::ModelMsg& msg)
 		// check if slot is empty
 		if (aircraft == NULL)
 		{
-			// create aircraft
-			aircraft = injectedAircraft[msg.index - 1] = new InjectedAircraft(string(msg.icaoType), string(msg.model), string(livery), msg.callsign, msg.nickname, msg.index);
+			// a slot that failed with this very model stays empty
+			string wanted = string(msg.icaoType) + " " + msg.model + " " + livery;
+			if (failedModel[msg.index - 1] == wanted)
+			{
+				return;
+			}
+
+			// create aircraft. XPMP2 throws when it has no model to show it with (no CSL package
+			// loaded); an exception escaping into X-Plane crashes the simulator, so the slot stays empty.
+			try
+			{
+				aircraft = injectedAircraft[msg.index - 1] = new InjectedAircraft(string(msg.icaoType), string(msg.model), string(livery), msg.callsign, msg.nickname, msg.index);
+				failedModel[msg.index - 1].clear();
+			}
+			catch (const std::exception& e)
+			{
+				failedModel[msg.index - 1] = wanted;
+				DebugMsg("Could not create aircraft %d, model '%s': %s (CSL models loaded: %d)\n", msg.index, wanted.c_str(), e.what(), XPMPGetNumberOfInstalledModels());
+				return;
+			}
 		}
 		else
 		{
 			// check if model has changed
 			if (msg.icaoType != aircraft->acIcaoType || msg.model != aircraft->acIcaoAirline || livery != aircraft->acLivery)
 			{
-				DebugMsg("Aircraft %d model changed from '%s %s %s' to '%s %s %s'.\n", msg.index, aircraft->acIcaoType, aircraft->acIcaoAirline, aircraft->acLivery, msg.icaoType, msg.model, livery);
-				aircraft->ChangeModel(string(msg.icaoType), string(msg.model), livery);
+				DebugMsg("Aircraft %d model changed from '%s %s %s' to '%s %s %s'.\n", msg.index, aircraft->acIcaoType.c_str(), aircraft->acIcaoAirline.c_str(), aircraft->acLivery.c_str(), msg.icaoType, msg.model, livery);
+				try
+				{
+					aircraft->ChangeModel(string(msg.icaoType), string(msg.model), livery);
+				}
+				catch (const std::exception& e)
+				{
+					DebugMsg("Could not change the model of aircraft %d: %s\n", msg.index, e.what());
+				}
 			}
 		}
 
@@ -1707,6 +1737,7 @@ void OnRemove(Link::RemoveMsg& msg)
 			delete aircraft;
 			injectedAircraft[msg.index - 1] = NULL;
 		}
+		failedModel[msg.index - 1].clear();
 	}
 }
 
@@ -2599,6 +2630,12 @@ PLUGIN_API int XPluginEnable(void)
 	if (res[0])
 	{
 		DebugMsg("Error while loading CSL packages: %s", res);
+	}
+	if (XPMPGetNumberOfInstalledModels() == 0)
+	{
+		// XPMP2 stops searching a folder at the first xsb_aircraft.txt, so one lying directly in the CSL
+		// folder hides every package below it, the shipped BB_GA one included
+		DebugMsg("No CSL model loaded from '%s': other pilots' aircraft will not be shown. Check that no xsb_aircraft.txt lies directly in its CSL folder.\n", resourcePath.c_str());
 	}
 
 	// Register the plane notifer function
