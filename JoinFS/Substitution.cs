@@ -48,15 +48,6 @@ namespace JoinFS
 
             // set main form
             this.main = main;
-
-            // clear default models
-            defaultModels.Clear();
-            // create default model names
-            foreach (var name in typeroleNames)
-            {
-                // add default model
-                defaultModels.Add(name.Key, Resources.Strings.Default + " " + name.Value);
-            }
         }
 
         /// <summary>
@@ -318,19 +309,98 @@ namespace JoinFS
         }
 
         /// <summary>
-        /// type roles names
+        /// The automatic default model of every aircraft class (see Matching.DefaultClass), chosen by Matching.DefaultModelPicker.
+        /// Copy-on-write; recomputed on first use after <see cref="InvalidateDefaults"/>. Never written to the matching file: only a
+        /// default the user sets is ("Default:&lt;class&gt;=..." in <see cref="matches"/>).
         /// </summary>
-        public readonly Dictionary<int, string> defaultModels = [];
+        volatile Dictionary<string, Model> automaticDefaults;
+
+        /// <summary>Set when the model list or a model's ICAO tag changed and the automatic defaults must be chosen again</summary>
+        volatile bool defaultsStale = true;
+
+        /// <summary>The automatic defaults have to be chosen again (the model list or a model's ICAO tag changed). Cheap: the work is done on next use.</summary>
+        public void InvalidateDefaults() => defaultsStale = true;
+
+        /// <summary>class key -> automatically chosen model; a class without a fitting installed model is missing</summary>
+        public IReadOnlyDictionary<string, Model> AutomaticDefaults
+        {
+            get
+            {
+                if (defaultsStale || automaticDefaults == null)
+                {
+                    // cleared first, so a change while this runs asks for another pass
+                    defaultsStale = false;
+                    automaticDefaults = Matching.DefaultModelPicker.Pick(models, Matching.MatchingData.Doc8643, Reference);
+                }
+                return automaticDefaults;
+            }
+        }
+
+        /// <summary>The default model of an aircraft class: the user's choice when there is one, else the automatic one; null when there is none.</summary>
+        public Model DefaultModel(string classKey, out bool userSet)
+        {
+            if (matches.TryGetValue(Matching.DefaultClass.KeyPrefix + classKey, out Model chosen) && chosen != null)
+            {
+                userSet = true;
+                return chosen;
+            }
+            userSet = false;
+            return AutomaticDefaults.TryGetValue(classKey, out Model automatic) ? automatic : null;
+        }
 
         /// <summary>
-        /// Fine-grained defaults, one per (typerole, classCode, wtc) combination that actually has 2+
-        /// installed candidates to distinguish between (a single candidate needs no configured default -
-        /// the scorer already finds it unambiguously via classCode/WTC-exact signals). Auto-seeded by
-        /// ChooseDefaults(); consulted by Match() ahead of the coarse per-typerole default in
-        /// defaultModels above. Value is a synthetic key into the same `matches` dictionary as every
-        /// other override/default, so matching.txt's format needs no migration.
+        /// What an aircraft of this class falls back to when nothing better fits: the class' own default, else the first default along its chain of
+        /// related classes (<paramref name="viaClass"/> names that class, "" for the class itself). Null when the whole chain is empty.
         /// </summary>
-        public readonly Dictionary<(int typerole, string classCode, string wtc), string> fineDefaultModels = [];
+        public Model EffectiveDefault(string classKey, out bool userSet, out string viaClass)
+        {
+            foreach (string key in Matching.DefaultClass.Chain(classKey))
+            {
+                Model model = DefaultModel(key, out userSet);
+                if (model != null)
+                {
+                    viaClass = key.Equals(classKey, StringComparison.OrdinalIgnoreCase) ? "" : key;
+                    return model;
+                }
+            }
+            userSet = false;
+            viaClass = "";
+            return null;
+        }
+
+        /// <summary>
+        /// True for a default entry of the old scheme: "&lt;Default&gt; &lt;typerole&gt;" or "&lt;Default&gt; &lt;typerole&gt; &lt;class code&gt; &lt;wtc&gt;", in any language
+        /// JoinFS was shown in (the keys were localized). They were chosen blindly (first model of the typerole, else the first model at all) and
+        /// are replaced by the class defaults.
+        /// </summary>
+        internal static bool IsLegacyDefaultKey(string key)
+        {
+            foreach (string prefix in LegacyDefaultPrefixes.Value)
+            {
+                if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                string rest = key[prefix.Length..];
+                if (rest.Length == 0) return true;
+                if (System.Text.RegularExpressions.Regex.IsMatch(rest, @"^ [A-Z]\d[A-Z] [A-Z]$")) return true;
+            }
+            return false;
+        }
+
+        static readonly Lazy<List<string>> LegacyDefaultPrefixes = new(() =>
+        {
+            string[] roles = ["SingleProp", "TwinProp", "Airliner", "Rotorcraft", "Glider", "Fighter", "Bomber", "FourProp", "Airship", "Balloon"];
+            HashSet<string> prefixes = [];
+            foreach (string language in new[] { "", "de", "es", "fr", "it", "ko", "nl", "pt", "ru" })
+            {
+                CultureInfo culture = CultureInfo.GetCultureInfo(language);
+                string word = Resources.Strings.ResourceManager.GetString("Default", culture) ?? "Default";
+                foreach (string role in roles)
+                {
+                    prefixes.Add(word + " " + (Resources.Strings.ResourceManager.GetString(role, culture) ?? role));
+                    prefixes.Add(word + " " + role);
+                }
+            }
+            return [.. prefixes];
+        });
 
         /// <summary>
         /// A model entry
@@ -476,8 +546,8 @@ namespace JoinFS
         /// Title index for <see cref="GetModel(string)"/> - copy-on-write like <see cref="models"/>
         /// itself, rebuilt whole by <see cref="RebuildTitleIndex"/> at every point <see cref="models"/>
         /// is reassigned, so it always reflects the current list exactly (some callers, e.g.
-        /// RemoveModel, need GetModel accurate immediately, not eventually - unlike the lazy
-        /// icaoIndexDirty scheme below, which some models-reassignment sites don't trigger).
+        /// RemoveModel, need GetModel accurate immediately, not eventually - unlike the lazily
+        /// recomputed automatic defaults, see InvalidateDefaults).
         /// </summary>
         volatile Dictionary<string, Model> modelsByTitle = new(StringComparer.Ordinal);
 #if FS2024
@@ -731,81 +801,6 @@ namespace JoinFS
             return best.code;
         }
 
-        /// <summary>
-        /// Indexes over models keyed by ICAO type, exact classification code, and loose platform+engine-type category
-        /// </summary>
-        sealed class ModelIndexes
-        {
-            public readonly Dictionary<string, List<Model>> icao = new(StringComparer.OrdinalIgnoreCase);
-            public readonly Dictionary<string, List<Model>> classCode = new(StringComparer.OrdinalIgnoreCase);
-            public readonly Dictionary<string, List<Model>> category = new(StringComparer.OrdinalIgnoreCase);
-            public readonly Dictionary<int, List<Model>> typerole = [];
-        }
-
-        /// <summary>
-        /// The published indexes (copy-on-write: rebuilt whole, never changed)
-        /// </summary>
-        volatile ModelIndexes indexes = new();
-
-        /// <summary>
-        /// Set when a model's ICAO tag has been learned live and the ICAO indexes need rebuilding
-        /// before the next Match()
-        /// </summary>
-        volatile bool icaoIndexDirty = false;
-
-        /// <summary>
-        /// Rebuild the ICAO-based lookup indexes from the current model list (any thread)
-        /// </summary>
-        public void MakeIcaoIndex()
-        {
-            // cleared first, so a tag learned while this runs asks for another rebuild
-            icaoIndexDirty = false;
-            ModelIndexes built = new();
-            var icaoIndex = built.icao;
-            var classCodeIndex = built.classCode;
-            var categoryIndex = built.category;
-            var typeroleIndex = built.typerole;
-
-            foreach (var model in models)
-            {
-                if (typeroleIndex.TryGetValue(model.typerole, out var typeroleList) == false)
-                {
-                    typeroleList = [];
-                    typeroleIndex.Add(model.typerole, typeroleList);
-                }
-                typeroleList.Add(model);
-
-                if (model.icaoType.Length == 0) continue;
-
-                if (icaoIndex.TryGetValue(model.icaoType, out var icaoList) == false)
-                {
-                    icaoList = [];
-                    icaoIndex.Add(model.icaoType, icaoList);
-                }
-                icaoList.Add(model);
-
-                if (model.classCode.Length == 3)
-                {
-                    if (classCodeIndex.TryGetValue(model.classCode, out var classList) == false)
-                    {
-                        classList = [];
-                        classCodeIndex.Add(model.classCode, classList);
-                    }
-                    classList.Add(model);
-
-                    string looseKey = model.classCode[0] + "*" + model.classCode[2];
-                    if (categoryIndex.TryGetValue(looseKey, out var categoryList) == false)
-                    {
-                        categoryList = [];
-                        categoryIndex.Add(looseKey, categoryList);
-                    }
-                    categoryList.Add(model);
-                }
-            }
-
-            indexes = built;
-        }
-
 #if FS2024
         /// <summary>
         /// Best-effort guess of a model's ICAO type designator from its title, by substring-matching
@@ -1004,8 +999,8 @@ namespace JoinFS
             if (changed)
             {
                 model.RefreshIcaoDerived(doc8643Lookup);
-                // avoid rebuilding the full index on every single object spawn - Match() rebuilds lazily
-                icaoIndexDirty = true;
+                // a learned designator can change a model's class: the automatic defaults are chosen again on next use
+                InvalidateDefaults();
                 main.ScheduleSubstitutionSave();
             }
 
@@ -2156,7 +2151,7 @@ namespace JoinFS
                 models = scanWork;
             }
             scanWork = null;
-            MakeIcaoIndex();
+            InvalidateDefaults();
             RebuildTitleIndex();
         }
 
@@ -3221,7 +3216,7 @@ namespace JoinFS
                 // make prefix list
                 MakePrefixList();
                 // make ICAO indexes
-                MakeIcaoIndex();
+                InvalidateDefaults();
             }
             else
             {
@@ -3273,7 +3268,7 @@ namespace JoinFS
                 // make prefix list
                 MakePrefixList();
                 // make ICAO indexes
-                MakeIcaoIndex();
+                InvalidateDefaults();
             }
             else
             {
@@ -4103,97 +4098,38 @@ namespace JoinFS
                 matches = [];
                 masquerades = [];
             }
-            MakeIcaoIndex();
+            InvalidateDefaults();
             RebuildTitleIndex();
 
         }
 
         /// <summary>
-        /// Choose a default model
+        /// After loading the matching file: drop the default entries of the old typerole scheme (see <see cref="IsLegacyDefaultKey"/>) and
+        /// have the automatic class defaults chosen again. Defaults the user set ("Default:&lt;class&gt;") stay.
         /// </summary>
         public void ChooseDefaults()
         {
             try
             {
-                // check for models
-                if (models.Count > 0)
                 lock (writeLock)
                 {
-                    // change a copy, publish it at the end
-                    Dictionary<string, Model> matches = new(this.matches);
-                    // changed flag
-                    bool changed = false;
-
-                    // for each default model
-                    foreach (var defaultModel in defaultModels)
+                    List<string> legacy = [.. matches.Keys.Where(IsLegacyDefaultKey)];
+                    if (legacy.Count > 0)
                     {
-                        // check for missing default
-                        if (matches.ContainsKey(defaultModel.Value) == false && typeroleNames.ContainsKey(defaultModel.Key))
-                        {
-                            // find replace with model
-                            Model model = models.Find(m => m.typerole.Equals(defaultModel.Key));
-                            // check if typerole not found
-                            // use first model
-                            model ??= models[0];
-
-                            // update model match
-                            matches[defaultModel.Value] = model;
-                            // changed
-                            changed = true;
-                            // monitor
-                            main.MonitorEvent(defaultModel.Value + " set to '" + model.title + "'");
-                        }
-                    }
-
-                    // fine-grained defaults - one per (typerole, classCode, wtc) combo, but only where
-                    // there's an actual choice to make among 2+ installed candidates
-                    Dictionary<(int typerole, string classCode, string wtc), List<Model>> groups = [];
-                    foreach (var candidate in models)
-                    {
-                        if (candidate.classCode.Length != 3 || candidate.wtc.Length == 0) continue;
-
-                        var key = (candidate.typerole, candidate.classCode, candidate.wtc);
-                        if (groups.TryGetValue(key, out var list) == false)
-                        {
-                            list = [];
-                            groups.Add(key, list);
-                        }
-                        list.Add(candidate);
-                    }
-                    foreach (var group in groups)
-                    {
-                        if (group.Value.Count < 2) continue;
-
-                        if (fineDefaultModels.TryGetValue(group.Key, out string fineKey) == false)
-                        {
-                            string typeroleName = typeroleNames.TryGetValue(group.Key.typerole, out var tn) ? tn : group.Key.typerole.ToString();
-                            fineKey = Resources.Strings.Default + " " + typeroleName + " " + group.Key.classCode + " " + group.Key.wtc;
-                            fineDefaultModels.Add(group.Key, fineKey);
-                        }
-
-                        if (matches.ContainsKey(fineKey) == false)
-                        {
-                            Model model = group.Value[0];
-                            matches[fineKey] = model;
-                            changed = true;
-                            main.MonitorEvent(fineKey + " set to '" + model.title + "' (" + group.Value.Count + " candidates)");
-                        }
-                    }
-
-                    this.matches = matches;
-
-                    // check if changed
-                    if (changed)
-                    {
-                        // save matches
-                        main.ScheduleSubstitutionSave();
+                        // change a copy, publish it at the end
+                        Dictionary<string, Model> kept = new(matches);
+                        foreach (string key in legacy) kept.Remove(key);
+                        matches = kept;
+                        main?.MonitorEvent("Removed " + legacy.Count + " default model entries of the old typerole scheme; defaults are now chosen per aircraft class");
+                        main?.ScheduleSubstitutionSave();
                     }
                 }
             }
             catch (Exception ex)
             {
-                main.ShowMessage(ex.Message);
+                main?.ShowMessage(ex.Message);
             }
+            InvalidateDefaults();
         }
 
         /// <summary>
@@ -4416,8 +4352,6 @@ namespace JoinFS
             public List<string> steps = [];
             /// <summary>Top scored candidates from the unified scorer, winner first - empty for fast-path/Default results</summary>
             public List<Candidate> topCandidates = [];
-            /// <summary>The matching engine that produced this trace; null when no engine was involved (a masquerade)</summary>
-            public MatchingEngine? engine = null;
         }
 
         /// <summary>
@@ -4439,7 +4373,7 @@ namespace JoinFS
 
         /// <summary>
         /// Minimum total score a candidate must reach to be accepted by the unified scorer - below this,
-        /// Match() falls through to the configured typerole Default instead of trusting a weak/coincidental
+        /// Match() falls through to the default of the aircraft class instead of trusting a weak/coincidental
         /// signal (e.g. typerole-only or a short title-prefix match alone).
         /// </summary>
         internal const int MinMatchScore = 20;
@@ -4560,7 +4494,7 @@ namespace JoinFS
                     // no CJ4 model installed to compete). The penalty equals the combined max of those three
                     // coincidental signals (100 airline + 100 classCode/engine + 40 WTC = 240) so it cancels
                     // them out entirely and drops the candidate below MinMatchScore, falling through to the
-                    // configured typerole Default instead of forcing a wrong-sized guess - unless a real
+                    // default of the aircraft class instead of forcing a wrong-sized guess - unless a real
                     // identity signal (exact ICAO type, matched above and exempted from this penalty, or
                     // registration/title-prefix) still carries it.
                     Add(MatchAttribute.Typerole, -240, "typerole mismatch");
@@ -4618,20 +4552,12 @@ namespace JoinFS
 #endif
 
         /// <summary>
-        /// Resolve a request to an installed model. The one place that decides which matching engine runs; build-neutral, so every
-        /// simulator build (and the tests) share it. Synchronous: <see cref="Match"/> has never awaited anything.
+        /// Resolve a request to an installed model. Build-neutral, so every simulator build (and the tests) share it.
+        /// Synchronous: <see cref="Match"/> has never awaited anything.
         /// </summary>
-        public (Model model, Type type, MatchTrace trace) Resolve(MatchRequest request)
-        {
-            var result = engine == MatchingEngine.New ? MatchWithNewEngine(request) : MatchClassic(request);
-            result.trace.engine = engine;
-            return result;
-        }
+        public (Model model, Type type, MatchTrace trace) Resolve(MatchRequest request) => MatchWithNewEngine(request);
 
-        /// <summary>Which matching engine <see cref="Resolve"/> uses. The new engine is the default; Classic stays selectable (Settings).</summary>
-        public volatile MatchingEngine engine = MatchingEngine.New;
-
-        /// <summary>The new engine; it reads the live model list, so one instance serves the whole session.</summary>
+        /// <summary>The matcher; it reads the live model list, so one instance serves the whole session.</summary>
         Matching.CombinedMatcher newMatcher;
 
         /// <summary>The optional user file with own aircraft rows, same format as the built-in aircraft-specs.json (read when the matcher is built)</summary>
@@ -4653,323 +4579,21 @@ namespace JoinFS
             return reference;
         }
 
+        Matching.ReferenceSpecs reference;
+
+        /// <summary>The reference data the matcher and the automatic defaults use (built-in plus user file), read once</summary>
+        public Matching.ReferenceSpecs Reference => reference ??= LoadReferenceSpecs();
+
         /// <summary>
-        /// The new matcher: explicit tiers as before, then identity signals + physical similarity (livery before exact type for airliners) + plausibility gate,
-        /// deterministic order, and a refusal instead of a nonsense model.
+        /// The matcher: explicit tiers, then identity signals + physical similarity (livery before exact type for airliners) + plausibility gate,
+        /// deterministic order, the class default when nothing fits, and a refusal instead of a nonsense model.
         /// </summary>
         (Model model, Type type, MatchTrace trace) MatchWithNewEngine(MatchRequest request)
         {
-            Matching.CombinedMatcher matcher = newMatcher ??= new Matching.CombinedMatcher(new Matching.SubstitutionCatalog(this), LoadReferenceSpecs(),
+            Matching.CombinedMatcher matcher = newMatcher ??= new Matching.CombinedMatcher(new Matching.SubstitutionCatalog(this), Reference,
                 airlines: Matching.MatchingData.Airlines);
             Matching.CombinedResult result = matcher.Match(request);
             return (result.Model, result.Type, result.Trace);
-        }
-
-        /// <summary>
-        /// The classic matcher: user substitution, exact title, one additive identity score, defaults, last resort.
-        /// Unchanged behaviour (pinned by SubstitutionMatchCharacterizationTests).
-        /// </summary>
-        (Model model, Type type, MatchTrace trace) MatchClassic(MatchRequest request)
-        {
-            string title = request.Title;
-            string livery = request.Livery;
-            string icaoType = request.IcaoType;
-            string icaoAirline = request.IcaoAirline;
-            string classCode = request.ClassCode;
-            string wtc = request.Wtc;
-            int typerole = request.Typerole;
-            string registration = request.Registration;
-
-            Model model;
-            Type type;
-            MatchTrace trace = new();
-
-            // the remote's classCode/wtc: prefer whatever the sender's own JoinFS already resolved and
-            // sent directly (classCodeConfirmed - config-confirmed or live-derived, never a guess) over
-            // re-deriving from icaoType via the local bundled Doc8643 table, which fails whenever icaoType
-            // is a bogus/non-standard string that isn't a real Doc8643 designator. Older peers that don't
-            // send classCode/wtc at all (classCode.Length == 0) transparently fall back to re-derivation,
-            // same behavior as before this was added.
-            string remoteClassCode = classCode, remoteWtc = wtc;
-            if (remoteClassCode.Length == 0 && icaoType.Length > 0 && doc8643Lookup.TryGetValue(icaoType, out var remoteDocEntryFallback))
-            {
-                remoteClassCode = remoteDocEntryFallback.classCode;
-                remoteWtc = remoteDocEntryFallback.wtc;
-            }
-
-            // build the requested-vs-matched attribute comparison for Explain Match. When attributeScores
-            // is supplied (the unified scorer's per-attribute breakdown for the winning candidate), score
-            // contributions/decisive/downweighted flags come from it; otherwise (fast-path Substitute/
-            // Original results, or the Default/last-resort fallback) decisiveAttrs marks attributes the
-            // old boolean way, with no score to show.
-            void Finalize(Model matched, Dictionary<MatchAttribute, int> attributeScores = null, params MatchAttribute[] decisiveAttrs)
-            {
-                string requestedTyperoleName = typeroleNames.TryGetValue(typerole, out var tn) ? tn : typerole.ToString();
-                string matchedTyperoleName = matched != null && typeroleNames.TryGetValue(matched.typerole, out var mtn) ? mtn : "";
-                bool matchedIsGuessed = matched != null && matched.icaoGuessed;
-                bool matchedAirlineIsGuessed = matched != null && matched.icaoAirlineGuessed;
-
-                void Add(MatchAttribute attr, string requested, string matchedValue)
-                {
-                    int contribution = attributeScores != null ? attributeScores.GetValueOrDefault(attr) : 0;
-                    trace.attributes.Add(new MatchTrace.AttributeComparison
-                    {
-                        attribute = attr,
-                        requested = requested,
-                        matched = matchedValue,
-                        decisive = attributeScores != null ? contribution > 0 : Array.IndexOf(decisiveAttrs, attr) >= 0,
-                        scoreContribution = contribution,
-                        wasDownweighted = contribution > 0 && (
-                            (matchedIsGuessed && attr is MatchAttribute.IcaoType or MatchAttribute.ClassCode or MatchAttribute.Wtc) ||
-                            (matchedAirlineIsGuessed && attr == MatchAttribute.IcaoAirline))
-                    });
-                }
-
-                Add(MatchAttribute.Title, title, matched?.title ?? "");
-#if FS2024
-                Add(MatchAttribute.Livery, livery, matched?.variation ?? "");
-#else
-                Add(MatchAttribute.Livery, "", matched?.variation ?? "");
-#endif
-                // requested side is sourced from SimConnect's "ATC ID" (tail number) via the
-                // aircraft's flight plan; matched side is the winning model's scanned aircraft.cfg
-                // atc_id (Model.atcId), when PreferByOperator had one to match against
-                Add(MatchAttribute.Registration, registration, matched?.atcId ?? "");
-                Add(MatchAttribute.IcaoType, icaoType, matched?.icaoType ?? "");
-                Add(MatchAttribute.IcaoAirline, icaoAirline, matched?.icaoAirline ?? "");
-                Add(MatchAttribute.ClassCode, remoteClassCode, matched?.classCode ?? "");
-                Add(MatchAttribute.Wtc, remoteWtc, matched?.wtc ?? "");
-                Add(MatchAttribute.Typerole, requestedTyperoleName, matchedTyperoleName);
-                Add(MatchAttribute.Folder, "", matched?.folder ?? "");
-            }
-
-            // rebuild ICAO indexes lazily if a live-learned tag changed them since the last rebuild
-            if (icaoIndexDirty)
-            {
-                MakeIcaoIndex();
-            }
-
-            // check for existing model match
-            if (matches.TryGetValue(title, out Model value))
-            {
-                // check for original model
-#if FS2024
-                model = GetModel(value.title, value.variation);
-#else
-                model = GetModel(matches[title].title);
-#endif
-                if (model != null)
-                {
-                    // use matched model
-                    type = Type.Substitute;
-                    trace.steps.Add($"Substitute: found a user-defined override for title '{title}' -> '{model.title}' (Settings ▸ Model Matching), and the target model is currently installed.");
-#if FS2024
-                    Finalize(model, null, MatchAttribute.Title, MatchAttribute.Livery);
-#else
-                    Finalize(model, null, MatchAttribute.Title);
-#endif
-                    return (model, type, trace);
-                }
-                else
-                {
-                    trace.steps.Add($"Substitute: a user-defined override exists for title '{title}' -> '{value.title}', but that target model is not currently installed/scanned. Falling through to the next matching tier.");
-                }
-            }
-            else
-            {
-                trace.steps.Add("Substitute: no user-defined override configured for this title.");
-            }
-
-            // check for original model
-#if FS2024
-            model = GetModel(title, livery);
-#else
-            model = GetModel(title);
-#endif
-            if (model != null)
-            {
-                // use the specified model
-                type = Type.Original;
-#if FS2024
-                trace.steps.Add($"Original: an installed model exactly matches the requested title '{title}' and livery '{livery}'.");
-                Finalize(model, null, MatchAttribute.Title, MatchAttribute.Livery);
-#else
-                trace.steps.Add($"Original: an installed model exactly matches the requested title '{title}'.");
-                Finalize(model, null, MatchAttribute.Title);
-#endif
-                return (model, type, trace);
-            }
-            else
-            {
-#if FS2024
-                // surface other installed liveries for this base title, if any - helps spot "right title, wrong livery name"
-                var siblingLiveries = models.FindAll(m => m.title.Equals(title, StringComparison.Ordinal));
-                if (siblingLiveries.Count > 0)
-                {
-                    trace.steps.Add($"Original: title '{title}' is installed, but not with livery/variation '{livery}'. Installed liveries for this title: {string.Join(", ", siblingLiveries.ConvertAll(m => "'" + m.variation + "'"))}.");
-                }
-                else
-                {
-                    trace.steps.Add($"Original: no installed model has title '{title}'.");
-                }
-#else
-                trace.steps.Add($"Original: no installed model has title '{title}'.");
-#endif
-            }
-
-            // Unified scoring pass - replaces the old separate ICAO/Category/Auto tiers with one weighted
-            // scorer across every plausible candidate (same ICAO type, same classCode, same loose
-            // platform+engine category, or same typerole). A candidate no longer needs an exact ICAO type
-            // match to win: sharing classCode+WTC with a differently-typed remote can outscore a same-
-            // classCode-but-wrong-WTC candidate, which is what actually fixes cases like a Beechcraft
-            // Baron remote preferring an installed Diamond DA62 (both L2P/L) over an installed Douglas
-            // DC-3 (L2P/M) - previously an unbroken tie, resolved only by install order.
-            {
-#if FS2024
-                string remoteLivery = livery;
-#else
-                string remoteLivery = "";
-#endif
-                // remoteClassCode/remoteWtc resolved once, outer scope - see comment above Finalize()
-                string remoteRegistrationAlnum = AlnumOnly(registration);
-
-                HashSet<Model> candidatePool = [];
-                if (icaoType.Length > 0 && indexes.icao.TryGetValue(icaoType, out var icaoCandidates))
-                {
-                    candidatePool.UnionWith(icaoCandidates);
-                }
-                if (remoteClassCode.Length == 3)
-                {
-                    if (indexes.classCode.TryGetValue(remoteClassCode, out var classCandidates))
-                    {
-                        candidatePool.UnionWith(classCandidates);
-                    }
-                    string looseKey = remoteClassCode[0] + "*" + remoteClassCode[2];
-                    if (indexes.category.TryGetValue(looseKey, out var looseCandidates))
-                    {
-                        candidatePool.UnionWith(looseCandidates);
-                    }
-                }
-                if (indexes.typerole.TryGetValue(typerole, out var typeroleCandidates))
-                {
-                    candidatePool.UnionWith(typeroleCandidates);
-                }
-
-                string poolSource = "installed models sharing ICAO type/class code/category/typerole";
-                if (candidatePool.Count == 0 && models.Count > 0)
-                {
-                    // rare - nothing shares any of the four index dimensions with the remote at all
-                    candidatePool.UnionWith(models);
-                    poolSource = "all installed models (none shared ICAO type/class code/category/typerole)";
-                }
-
-                if (candidatePool.Count > 0)
-                {
-                    List<(Model model, int score, Dictionary<MatchAttribute, int> attributeScores, List<string> contributions)> scored = [];
-                    foreach (var candidate in candidatePool)
-                    {
-                        ScoreCandidate(candidate, icaoType, remoteClassCode, remoteWtc, icaoAirline, registration,
-                            remoteRegistrationAlnum, remoteLivery, typerole, title,
-                            out int score, out var attributeScores, out var contributions);
-                        scored.Add((candidate, score, attributeScores, contributions));
-                    }
-                    scored.Sort((a, b) => b.score.CompareTo(a.score));
-
-                    var winner = scored[0];
-                    var topScored = scored.Count > 5 ? scored.GetRange(0, 5) : scored;
-                    trace.topCandidates = topScored.ConvertAll(s => new MatchTrace.Candidate
-                    {
-                        title = s.model.title,
-                        variation = s.model.variation,
-                        totalScore = s.score,
-                        contributions = s.contributions
-                    });
-
-                    if (winner.score >= MinMatchScore)
-                    {
-                        model = winner.model;
-                        type = model.icaoType.Length > 0 && icaoType.Length > 0 && model.icaoType.Equals(icaoType, StringComparison.OrdinalIgnoreCase) ? Type.Icao
-                             : model.classCode.Length == 3 && model.classCode == remoteClassCode ? Type.Category
-                             : Type.Auto;
-                        string contributionText = winner.contributions.Count > 0 ? string.Join(" + ", winner.contributions) : "no positive signals";
-                        trace.steps.Add($"Scoring: {candidatePool.Count} candidate(s) considered ({poolSource}). Winner '{model.title}' / '{model.variation}' scored {winner.score} - {contributionText}.");
-                        Finalize(model, winner.attributeScores);
-                        return (model, type, trace);
-                    }
-
-                    trace.steps.Add($"Scoring: {candidatePool.Count} candidate(s) considered ({poolSource}), but the best score ({winner.score}, '{winner.model.title}') is below the minimum match threshold ({MinMatchScore}). Falling through to the configured typerole default.");
-                }
-                else
-                {
-                    trace.steps.Add("Scoring: no installed models at all to consider.");
-                }
-            }
-
-            // check for a fine-grained (typerole, classCode, wtc) default first - falls back to the
-            // coarse per-typerole default below when none is configured for this exact combination
-            string requestedTyperoleName = typeroleNames.TryGetValue(typerole, out var requestedTyperoleNameValue) ? requestedTyperoleNameValue : typerole.ToString();
-            if (remoteClassCode.Length == 3 && remoteWtc.Length > 0 &&
-                fineDefaultModels.TryGetValue((typerole, remoteClassCode, remoteWtc), out string fineDefault) &&
-                matches.TryGetValue(fineDefault, out var fineMatch))
-            {
-                model = GetModel(fineMatch.title);
-                if (model != null)
-                {
-                    type = Type.Default;
-                    trace.steps.Add($"Default: using the fine-grained default model for '{requestedTyperoleName}' / class '{remoteClassCode}' / WTC '{remoteWtc}' -> '{model.title}'.");
-                    Finalize(model, null, MatchAttribute.Typerole, MatchAttribute.ClassCode, MatchAttribute.Wtc);
-                    return (model, type, trace);
-                }
-            }
-
-            // check for default typerole
-            if (defaultModels.TryGetValue(typerole, out string defaultModel))
-            {
-                // check for match
-                if (matches.TryGetValue(defaultModel, out var match))
-                {
-                    // check for original model
-                    model = GetModel(match.title);
-                    if (model != null)
-                    {
-                        // use default model
-                        type = Type.Default;
-                        trace.steps.Add($"Default: using the configured default model for typerole '{requestedTyperoleName}' -> '{model.title}'.");
-                        Finalize(model, null, MatchAttribute.Typerole);
-                        return (model, type, trace);
-                    }
-                    else
-                    {
-                        trace.steps.Add($"Default: a default model is configured for typerole '{requestedTyperoleName}' ('{match.title}'), but that model is not currently installed/scanned.");
-                    }
-                }
-                else
-                {
-                    trace.steps.Add($"Default: typerole '{requestedTyperoleName}' has a default model name configured ('{defaultModel}') but no matching override entry was found for it.");
-                }
-            }
-            else
-            {
-                trace.steps.Add($"Default: no default model is configured for typerole '{requestedTyperoleName}'.");
-            }
-
-            // check for any models
-            if (models.Count > 0)
-            {
-                // use first model
-                model = models[0];
-                type = Type.Default;
-                trace.steps.Add($"Last resort: falling back to the first installed model in the scan list ('{model.title}') out of {models.Count} installed model(s) - nothing else matched.");
-                Finalize(model);
-                return (model, type, trace);
-            }
-
-            // use last resort
-            model = null;
-            type = Type.Default;
-            trace.steps.Add("Last resort: no models are installed/scanned at all. Nothing can be rendered until a model scan finds at least one installed aircraft.");
-            Finalize(model);
-            return (model, type, trace);
         }
 
         /// <summary>

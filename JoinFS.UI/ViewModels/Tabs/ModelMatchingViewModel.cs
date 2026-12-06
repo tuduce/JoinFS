@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using JoinFS.UI.Localization;
 using JoinFS.UI.Models;
 using JoinFS.UI.Services;
 using JoinFS.UI.ViewModels.Overlays;
@@ -18,20 +19,56 @@ public sealed partial class ModelRuleRowViewModel : ObservableObject
     internal ModelRuleRowViewModel(ModelRule rule, ModelMatchingViewModel owner)
     {
         Original = rule.Original;
+        IsDefault = rule.IsDefault;
+        DisplayName = rule.IsDefault && rule.Label.Length > 0 ? Loc.F("Default: {0}", Loc.T(rule.Label)) : rule.Original;
         _substitute = rule.Substitute;
+        _isAutomatic = rule.IsAutomatic;
+        _via = rule.Via;
         IsRemovable = !rule.IsDefault;
         _owner = owner;
     }
 
+    /// <summary>The rule's key: the model title, or for a default rule its class key ("Default:L1P")</summary>
     public string Original { get; }
 
+    /// <summary>What the Original column shows: the model title, or for a default rule the translated kind of aircraft</summary>
+    public string DisplayName { get; }
+
+    public bool IsDefault { get; }
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SubstituteText))]
     private string _substitute;
+
+    /// <summary>A default rule whose model JoinFS chose itself; once the user picks one, Reset brings the automatic choice back.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsResettable))]
+    [NotifyPropertyChangedFor(nameof(Tag))]
+    private bool _isAutomatic;
+
+    /// <summary>For a default without a model of its own, the kind of aircraft it falls back to (English); empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Tag))]
+    private string _via;
+
+    /// <summary>The small note next to a default's model: which kind of aircraft it falls back to, or that JoinFS chose it. Empty for a model the user set.</summary>
+    public string Tag => !IsDefault ? "" : Via.Length > 0 ? Loc.F("via {0}", Loc.T(Via)) : IsAutomatic ? Loc.T("automatic") : "";
+
+    /// <summary>The substitute, or for a default without any fitting installed model a note saying so</summary>
+    public string SubstituteText => Substitute.Length > 0 ? Substitute : IsDefault ? Loc.T("None installed") : "";
 
     /// <summary>Only rules the user added can be removed; the built-in defaults can only be edited.</summary>
     public bool IsRemovable { get; }
 
-    internal void Update(ModelRule rule) => Substitute = rule.Substitute;
+    /// <summary>A default the user set can be reset to the automatic choice.</summary>
+    public bool IsResettable => IsDefault && !IsAutomatic;
+
+    internal void Update(ModelRule rule)
+    {
+        Substitute = rule.Substitute;
+        IsAutomatic = rule.IsAutomatic;
+        Via = rule.Via;
+    }
 
     [RelayCommand]
     private Task Edit() => _owner.EditAsync(this);
@@ -77,7 +114,8 @@ public sealed partial class ModelMatchingViewModel : ObservableObject
 
     private bool Matches(ModelRule rule) =>
         _filterWords.All(w => rule.Original.Contains(w, StringComparison.CurrentCultureIgnoreCase)
-                              || rule.Substitute.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+                              || rule.Substitute.Contains(w, StringComparison.CurrentCultureIgnoreCase)
+                              || (rule.Label.Length > 0 && Loc.T(rule.Label).Contains(w, StringComparison.CurrentCultureIgnoreCase)));
 
     /// <summary>Reads the table again. Rules still there are updated in place; new ones get a row, ones gone lose theirs.</summary>
     public void Refresh()
@@ -106,7 +144,7 @@ public sealed partial class ModelMatchingViewModel : ObservableObject
 
     internal async Task EditAsync(ModelRuleRowViewModel row)
     {
-        ModelTarget target = new(row.Original);
+        ModelTarget target = new(row.Original, DisplayName: row.IsDefault ? row.DisplayName : "");
         ModelChoice? current = await _catalog.GetCurrentAsync(target);
 
         SubstituteViewModel overlay = new(target, current, _catalog);

@@ -30,11 +30,11 @@ namespace JoinFS.Tests
 
         static CombinedResult Match(string json, string icao, string title, params Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), ReferenceSpecs.FromJson(json), null, MatchingData.Airlines);
             return matcher.Match(new MatchRequest(title, "", icao, "", "", "", false, Sub.TypeRole_Airliner, ""));
         }

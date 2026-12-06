@@ -109,7 +109,8 @@ public sealed partial class SubstituteViewModel : OverlayViewModel
     public override string Title => Loc.T("Substitution");
 
     /// <summary>The model to be replaced, with its livery when it has one.</summary>
-    public string Original => _target.Livery.Length > 0 ? _target.Model + VariationSeparator + _target.Livery : _target.Model;
+    public string Original => _target.DisplayName.Length > 0 ? _target.DisplayName
+        : _target.Livery.Length > 0 ? _target.Model + VariationSeparator + _target.Livery : _target.Model;
 
     public ModelPickerViewModel Picker { get; }
 

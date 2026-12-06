@@ -1,4 +1,5 @@
 using Xunit.Abstractions;
+using JoinFS.Matching;
 using Sub = JoinFS.Substitution;
 
 namespace JoinFS.Tests
@@ -27,6 +28,17 @@ namespace JoinFS.Tests
                 model.RefreshIcaoDerived(doc8643);
                 models.Add(model);
             }
+
+            // the measured data JoinFS stores next to the models file ("models - X.txt" -> "specs - X.txt"), attached as JoinFS does
+            string specsPath = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileName(path).Replace("models - ", "specs - "));
+            if (File.Exists(specsPath))
+            {
+                var cached = JoinFS.Matching.SpecCacheFile.Read(File.ReadLines(specsPath));
+                foreach (var model in models)
+                {
+                    if (cached.TryGetValue((model.title, model.variation), out var specs)) model.specs = specs;
+                }
+            }
             return models;
         }
 
@@ -39,31 +51,36 @@ namespace JoinFS.Tests
         ];
 
         [Fact]
-        public void Classic_and_new_engine_side_by_side_on_a_real_models_list()
+        public void The_engine_and_the_automatic_defaults_on_a_real_models_list()
         {
             string? path = Environment.GetEnvironmentVariable("JOINFS_MODELS_FILE");
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
 
             var models = Load(path);
-            Sub Create(MatchingEngine engine)
-            {
-                var s = new Sub(null!) { engine = engine };
-                s.LoadDoc8643Index();
-                s.models = [.. models];
-                s.RebuildTitleIndex();
-                s.MakeIcaoIndex();
-                return s;
-            }
-            var classic = Create(MatchingEngine.Classic);
-            var combined = Create(MatchingEngine.New);
+            var combined = new Sub(null!);
+            combined.LoadDoc8643Index();
+            combined.models = [.. models];
+            combined.RebuildTitleIndex();
+            combined.InvalidateDefaults();
 
             output.WriteLine($"{models.Count} models loaded from {path}");
+            output.WriteLine("");
+            output.WriteLine("Automatic defaults:");
+            foreach (DefaultClassInfo info in DefaultClass.All)
+            {
+                Sub.Model? chosen = combined.EffectiveDefault(info.Key, out _, out string via);
+                string shown = chosen == null ? "(none installed)" : $"{chosen.title} / {chosen.variation} [{chosen.icaoType}]" + (via.Length > 0 ? $"  (via {DefaultClass.NameOf(via)})" : "");
+                output.WriteLine($"  {info.Key,-6} {info.Name,-40} {shown}");
+                // a default always has a recognised designator of its class: never a prop or scenery object
+                if (chosen != null) Assert.Equal(via.Length > 0 ? via : info.Key, DefaultClass.ForModel(chosen, MatchingData.Doc8643, combined.Reference));
+            }
+
+            output.WriteLine("");
             foreach (var (icao, title, role) in Requests)
             {
                 var request = new MatchRequest(title, "", icao, "", "", "", false, role, "") { LiveryAware = true };
-                var (oldModel, oldType, _) = classic.Resolve(request);
                 var (newModel, newType, newTrace) = combined.Resolve(request);
-                output.WriteLine($"{icao,-5} classic: {Describe(oldModel, oldType),-70} new: {Describe(newModel, newType)}");
+                output.WriteLine($"{icao,-5} {Describe(newModel, newType)}");
                 Assert.DoesNotContain(newTrace.steps, step => step.Contains("Exception"));
             }
         }

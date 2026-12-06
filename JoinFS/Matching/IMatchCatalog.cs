@@ -13,8 +13,8 @@ namespace JoinFS.Matching
         IReadOnlyList<Model> Models { get; }
         /// <summary>The user's substitutions and default-model entries (matching - &lt;sim&gt;.txt)</summary>
         IReadOnlyDictionary<string, Model> Matches { get; }
-        /// <summary>typerole -> key in <see cref="Matches"/> of that typerole's default model</summary>
-        IReadOnlyDictionary<int, string> DefaultModels { get; }
+        /// <summary>The default model of an aircraft class (<see cref="DefaultClass"/>): the user's choice, else the automatic one; null when there is none</summary>
+        Model DefaultModel(string classKey, out bool userSet);
         Model GetModel(string title);
         Model GetModel(string title, string variation);
         Doc8643 Doc8643 { get; }
@@ -54,7 +54,7 @@ namespace JoinFS.Matching
 
         public IReadOnlyList<Model> Models => substitution.models;
         public IReadOnlyDictionary<string, Model> Matches => substitution.matches;
-        public IReadOnlyDictionary<int, string> DefaultModels => substitution.defaultModels;
+        public Model DefaultModel(string classKey, out bool userSet) => substitution.DefaultModel(classKey, out userSet);
         public Model GetModel(string title) => substitution.GetModel(title);
         public Model GetModel(string title, string variation) => substitution.GetModel(title, variation);
         public Doc8643 Doc8643 => MatchingData.Doc8643;

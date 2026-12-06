@@ -50,7 +50,36 @@ namespace JoinFS.Tests
         public void The_file_has_no_row_without_an_ICAO_designator_for_the_gliders_of_the_model_lists()
         {
             // K 7 ("AS7"), LS4, SZD-30 and JS3 are not rows: the class lines list them as title hints and supply their parameters
-            foreach (var tag in new[] { "AS7", "LS4", "SZD30", "JS3-15", "JS3-18" }) Assert.Null(MatchingData.Reference.Find(tag));
+            foreach (var tag in new[] { "AS7", "LS4", "SZD30", "JS3-15", "JS3-18" }) Assert.DoesNotContain(MatchingData.Reference.Entries, e => e.Icao.Equals(tag, System.StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Theory]
+        [InlineData("SZD-56-2", "GLID")]
+        [InlineData("D2C", "GLID")]
+        [InlineData("JS3-15", "GLID")]
+        [InlineData("JS3-18", "GLID")]
+        [InlineData("LS4", "GLID")]
+        [InlineData("AS7", "GLID")]
+        [InlineData("SZD30", "GLID")]
+        [InlineData("DG808S", "GLID")]
+        [InlineData("AS33", "GLIM")]
+        [InlineData("AS33me", "GLIM")]
+        [InlineData("D2CF", "GLIM")]
+        public void A_made_up_glider_designator_of_an_add_on_is_an_alias_of_the_folded_designator(string tag, string folded)
+        {
+            // ICAO gives a designator only to powered variants (DISC = Discus 2cT, DG80 = DG-800B ...); add-ons invent their own for the plain glider
+            Assert.Equal(folded, MatchingData.Reference.ResolveAlias(tag));
+        }
+
+        [Theory]
+        [InlineData("SZD-56-2", "Diana 2: Default", "Glider, 15 m class")]
+        [InlineData("D2C", "Discus-2c: Default", "Glider, standard class 15 m")]
+        [InlineData("D2CF", "Discus-2c FES: Default", "Motor glider, self-launching sailplane")]
+        [InlineData("DG808S", "DG808S", "Glider, 18 m class")]
+        [InlineData("AS33", "AS 33 Me (18m)", "Motor glider, self-launching sailplane")]
+        public void A_glider_with_a_made_up_designator_is_described_by_its_class_line_not_by_a_powered_variant(string tag, string title, string row)
+        {
+            Assert.Equal(row, MatchingData.Reference.FindForText(tag, title)!.Name);
         }
 
         [Theory]
@@ -80,11 +109,11 @@ namespace JoinFS.Tests
         {
             var k7 = new Sub.Model("K7 Cream/Red (imperial)", "Schleicher", "K7", "Cream/Red (knots)", 0, "Segler", "0", "", "AS7", "L", "", "", true);
             var generic = new Sub.Model("GLID blue", "", "", "blue", 0, "Segler", "0", "", "GLID", "L", "", "", true);
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [generic, k7];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), MatchingData.Reference, null, MatchingData.Airlines);
 
             var result = matcher.Match(new MatchRequest("K7 Cream/Green (imperial)", "", "GLID", "", "", "", false, Sub.TypeRole_Glider, ""));

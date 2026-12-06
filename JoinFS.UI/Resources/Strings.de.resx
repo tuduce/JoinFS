@@ -1320,4 +1320,88 @@
   <data name="{0}: no ATIS text received" xml:space="preserve">
     <value>{0}: kein ATIS-Text empfangen</value>
   </data>
+  <data name="Default: {0}" xml:space="preserve">
+    <value>Standard: {0}</value>
+  </data>
+  <data name="None installed" xml:space="preserve">
+    <value>Keines installiert</value>
+  </data>
+  <data name="automatic" xml:space="preserve">
+    <value>automatisch</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Zurücksetzen</value>
+  </data>
+  <data name="Single piston" xml:space="preserve">
+    <value>Einmotorig, Kolben</value>
+  </data>
+  <data name="Twin piston" xml:space="preserve">
+    <value>Zweimotorig, Kolben</value>
+  </data>
+  <data name="Single turboprop" xml:space="preserve">
+    <value>Einmotorig, Turboprop</value>
+  </data>
+  <data name="Light twin turboprop" xml:space="preserve">
+    <value>Leichte zweimotorige Turboprop</value>
+  </data>
+  <data name="Regional turboprop" xml:space="preserve">
+    <value>Regional-Turboprop</value>
+  </data>
+  <data name="Large propeller aircraft (3+ engines)" xml:space="preserve">
+    <value>Großes Propellerflugzeug (3+ Triebwerke)</value>
+  </data>
+  <data name="Single jet" xml:space="preserve">
+    <value>Einstrahliger Jet</value>
+  </data>
+  <data name="Light business jet" xml:space="preserve">
+    <value>Leichter Businessjet</value>
+  </data>
+  <data name="Twin jet (narrow-body)" xml:space="preserve">
+    <value>Zweistrahliger Jet (Schmalrumpf)</value>
+  </data>
+  <data name="Twin jet (wide-body)" xml:space="preserve">
+    <value>Zweistrahliger Jet (Großraum)</value>
+  </data>
+  <data name="Three-engine jet" xml:space="preserve">
+    <value>Dreistrahliger Jet</value>
+  </data>
+  <data name="Four-engine jet" xml:space="preserve">
+    <value>Vierstrahliger Jet</value>
+  </data>
+  <data name="Super heavy jet" xml:space="preserve">
+    <value>Superschwerer Jet</value>
+  </data>
+  <data name="Piston helicopter" xml:space="preserve">
+    <value>Kolbenhubschrauber</value>
+  </data>
+  <data name="Single-engine turbine helicopter" xml:space="preserve">
+    <value>Einmotoriger Turbinenhubschrauber</value>
+  </data>
+  <data name="Twin-engine helicopter" xml:space="preserve">
+    <value>Zweimotoriger Hubschrauber</value>
+  </data>
+  <data name="Glider" xml:space="preserve">
+    <value>Segelflugzeug</value>
+  </data>
+  <data name="Motor glider" xml:space="preserve">
+    <value>Motorsegler</value>
+  </data>
+  <data name="Balloon" xml:space="preserve">
+    <value>Ballon</value>
+  </data>
+  <data name="Airship" xml:space="preserve">
+    <value>Luftschiff</value>
+  </data>
+  <data name="Microlight helicopter" xml:space="preserve">
+    <value>Ultraleicht-Hubschrauber</value>
+  </data>
+  <data name="Gyrocopter" xml:space="preserve">
+    <value>Tragschrauber</value>
+  </data>
+  <data name="Microlight aircraft" xml:space="preserve">
+    <value>Ultraleichtflugzeug</value>
+  </data>
+  <data name="via {0}" xml:space="preserve">
+    <value>über {0}</value>
+  </data>
 </root>

@@ -1,20 +1,21 @@
 # Model matching
 
-How JoinFS decides which installed model stands in for a remote aircraft. Two engines exist side by side; **New is the default**. The **Classic** engine is selected by starting JoinFS with the command line
-parameter `--classicmatching` (there is deliberately no setting and no UI switch; the parameter is listed in `--help` and in the Options dialog).
+How JoinFS decides which installed model stands in for a remote aircraft. There is one engine (`CombinedMatcher`); the former Classic engine and
+its `--classicmatching` parameter were removed. Where this page still compares with "JoinFS today", it describes that former engine for reference.
 
 ## Where it lives
 
 | What | Where |
 |---|---|
 | Entry point (unchanged signature) | `Substitution.Match(...)` builds a `MatchRequest` and calls `Substitution.Resolve` |
-| Engine switch | `Substitution.Resolve` -> `MatchClassic` or `MatchWithNewEngine` (`Substitution.engine`) |
+| Engine | `Substitution.Resolve` -> `MatchWithNewEngine` |
+| Default models | `Matching/DefaultClass.cs` (classes, typical types, fallback chain), `Matching/DefaultModelPicker.cs` (automatic choice), `Substitution.DefaultModel` / `AutomaticDefaults` |
 | New engine | `JoinFS/Matching/`: `CombinedMatcher`, `SimilarityScorer`, `SpecResolver`, `ModelSpecCache`, `AirlineResolver`, `ReferenceSpecs`, `IdentityScorer` |
-| Identity signals (shared by both engines) | `Substitution.ScoreCandidate` (the new engine passes the typerole as a weak hint: no -240) |
+| Identity signals | `Substitution.ScoreCandidate` (the new engine passes the typerole as a weak hint: no -240) |
 | Reference data | `Resources/aircraft-specs.json` (embedded), `XPMP2_Doc8643.dat`, `ICAO_Airlines.dat` (`XPMP2_related.dat` is shipped to X-Plane for the XPMP2 plugin only; the matcher does not read it) |
 | Measured data | read during the model scan from each model's `aircraft.cfg` / `flight_model.cfg` / `engines.cfg` (`MeasuredSpecsReader`); cached in `specs - <sim>.txt` (`SpecCacheFile`) |
 | X-Plane | CSL `ICAO` / `AIRLINE` / `LIVERY` lines now give models an ICAO type and airline (`XsbEntry`); XPMP2 still makes the final CSL choice in the plugin |
-| Tests | `JoinFS.Tests`: `SubstitutionMatchCharacterizationTests` (pins Classic), `NewMatchingEngineTests`, `NewMatchingEnginePerformanceTests`, `MeasuredSpecsReaderTests`, `SpecCacheFileTests`, `XsbEntryTests` |
+| Tests | `JoinFS.Tests`: `NewMatchingEngineTests`, `DefaultModelTests`, `NewMatchingEnginePerformanceTests`, `MeasuredSpecsReaderTests`, `SpecCacheFileTests`, `XsbEntryTests` |
 
 Constraints kept: no change to the network protocol, recordings or plugin interfaces; no new typeroles; the enums are append-only; the
 `models - <sim>.txt` and `matching - <sim>.txt` formats are unchanged (measured data goes into the separate `specs - <sim>.txt`).
@@ -29,7 +30,7 @@ sheets; do not copy text or tables from any source. A measured value from a mode
 
 ### Your own rows: `aircraft-specs.user.json`
 
-An optional file of the same name pattern and **exactly the same JSON format** can sit in the JoinFS storage folder next to `models - <sim>.txt` (`%LOCALAPPDATA%JoinFS-<Simulator>aircraft-specs.user.json`). It is read when the new engine is built (restart JoinFS after editing; the Classic engine ignores it) and merged over the bundled data by `ReferenceSpecs.WithUserOverrides`:
+An optional file of the same name pattern and **exactly the same JSON format** can sit in the JoinFS storage folder next to `models - <sim>.txt` (`%LOCALAPPDATA%JoinFS-<Simulator>aircraft-specs.user.json`). It is read when the new engine is built (restart JoinFS after editing) and merged over the bundled data by `ReferenceSpecs.WithUserOverrides`:
 
 - A type designator found in both: only the user row is used (it replaces the bundled row completely, including aliases and title hints). A new designator is added.
 - Aliases stay unique and official designators still rule: a user alias that is an official Doc8643 designator, the designator of any row, or already used by an earlier user row is dropped; a user alias wins over the same bundled alias on another row.
@@ -50,7 +51,7 @@ The remainder of this document is the rule set as implemented.
 3. Correct the request: type tag (alias, punctuation), airline, typerole (section 2). Notes are added to the matching steps.
 4. Tier 3 - score every installed model: identity signals, physical similarity, near-identical bonus, same-manufacturer bonus.
 5. Plausibility gate, acceptance, deterministic ordering. The best acceptable model wins.
-6. Tier 4/5 - configured default for the typerole, else the last resort (Combined refuses an implausible model).
+6. Tier 4/5 - the default model of the aircraft's class, then of related classes, else the last resort (an implausible model is refused).
 
 ## Contents
 
@@ -82,7 +83,7 @@ or live from the simulator (`--simconnect`).
 engines per ICAO type, aliases, title hints), `ICAO_Airlines.dat` (airline code, IATA code, name). There is no list of aircraft families any more:
 how alike two aircraft are is decided by their data (section 6).
 
-**JoinFS settings** (`matching - <sim>.txt`): the user's substitutions (title to model) and the default model per typerole.
+**JoinFS settings** (`matching - <sim>.txt`): the user's substitutions (title to model) and the default models the user set per aircraft class (`Default:<class>`).
 
 If the class code is missing, it and the WTC are looked up from the ICAO type in Doc8643.
 
@@ -251,11 +252,33 @@ Candidates are sorted deterministically, so the same inputs always give the same
 
 ## 9. Tier 4/5 - Default and last resort
 
-1. **Default:** the user's configured default model for the request's typerole, used when it is installed and (Combined) not implausible: `MatchType.Default`.
-2. **Last resort**
-   - *JoinFS today:* the first installed model in the scan list, whatever it is.
-   - *Combined:* **refuses**; no model is better than an implausible one (a light single for a wide-body). The report says so.
-   - With no models installed at all, neither can choose.
+Defaults are kept per **aircraft class**, not per typerole (`DefaultClass`):
+
+| Kind | Keys |
+|---|---|
+| Folded designators | `GLID`, `GLIM`, `BALL`, `SHIP`, `UHEL`, `GYRO`, `ULAC` |
+| Fixed wing | `L1P`, `L2P`, `L1T`, `L2T`, `L2T/M` (regional turboprop), `L4T` (3+ propellers), `L1J`, `L2J/L` (light jet), `L2J`, `L2J/H` (wide-body), `L3J`, `L4J`, `L4J/J` (A380) |
+| Helicopters | `H1P`, `H1T`, `H2T` |
+
+The wake category only splits where it means size (H/J jets, M turboprops, L jets); Doc 8643 gives the Citation CJ4 the A320's L2J/M, so it cannot
+pick a business jet. A remote aircraft's class: its folded designator (directly or through the alias table), else its class code (sent, or from
+Doc 8643) with the wake category, else its typerole.
+
+1. **Default:** the default of that class - the one the user set (`Default:<class>` in the matching file), else the automatic choice - used when it
+   is installed and not implausible: `MatchType.Default`. Otherwise the related classes are tried in order (GLID <-> GLIM, UHEL -> H1P -> H1T,
+   L2J -> L2J/L, L2J/H, L3J ...); gliders and motor gliders finally try a light single (`L1P`), a microlight aeroplane goes straight to it;
+   gyrocopters and microlight helicopters try the helicopters, lightest first (H1P, H1T, H2T); balloons and airships try nothing else.
+2. **Last resort:** **refused**; no model is better than an implausible one (a light single for a wide-body). The report says so.
+
+**Automatic choice** (`DefaultModelPicker`), recomputed whenever the model list or a learned tag changes, never written to the matching file.
+Only models with a recognised designator (directly or through an alias) take part, and only when their measured data does not contradict it
+(plausibility gate, engine kind). In each class, in this order: tag from the model's own cfg before a tag guessed from the title; a guessed tag that is
+an ordinary word (`BABY`, `HAWK`) only counts when the title also names the type by its reference row or manufacturer; a title that names the
+aircraft before one that only carries the tag (the ApronLife jetway helper tagged B772); the class' typical types in order (C172, C152, C182, PA-28 ...;
+A320 family before B737 family ...); then physical similarity to the most typical type; then title and variation. A class without a fitting model
+has no default - there is no "first model in the list".
+
+Old typerole defaults (`Default SingleProp`, `Default Airliner L2J M`, in any UI language) are removed from the matching file on load.
 
 ---
 
@@ -303,6 +326,6 @@ plugin interfaces**:
 Explain Match (right-click a remote aircraft) shows the trace the selected engine produced: the requested-versus-matched attribute grid with the
 points each attribute earned, the matching steps (every tier in order, with the request corrections that were applied - type alias, airline
 resolution, typerole from the class code - and the "no installed model carries this airline" note), and the best other candidates with the reason for
-each score (identity signals, similarity, same-manufacturer bonus). With the New engine the requested type and airline are always shown as received;
-corrections appear in the steps. The trace is plain text built in English like the Classic steps. Dedicated dialog sections (feature-by-feature table,
-side-by-side with the Classic result) are future work and need localized strings in every language.
+each score (identity signals, similarity, same-manufacturer bonus). The requested type and airline are always shown as received;
+corrections appear in the steps. The trace is plain text built in English. Dedicated dialog sections (feature-by-feature table) are future work and
+need localized strings in every language.

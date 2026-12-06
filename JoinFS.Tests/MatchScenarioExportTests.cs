@@ -40,7 +40,7 @@ namespace JoinFS.Tests
             Dictionary<string, (string classCode, string wtc)> doc8643 = [];
             foreach (var row in MatchingData.Doc8643.Rows) doc8643.TryAdd(row.IcaoType, (row.ClassCode, row.Wtc));
 
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             List<Sub.Model> models = [];
             foreach (var m in world)
@@ -51,7 +51,7 @@ namespace JoinFS.Tests
             }
             substitution.models = models;
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             return substitution;
         }
 
