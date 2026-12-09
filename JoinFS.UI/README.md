@@ -1,6 +1,6 @@
 # JoinFS.UI
 
-The Avalonia (.NET 8, MVVM with CommunityToolkit.Mvvm) implementation of the desktop redesign in
+The Avalonia (.NET 10, MVVM with CommunityToolkit.Mvvm) implementation of the desktop redesign in
 [`docs/ui/design-handoff/`](../docs/ui/design-handoff/README.md). The HTML prototype there is the visual and
 behavioural reference.
 
@@ -14,10 +14,11 @@ Every screen of the handoff is built (the collapsed and expanded shell, 11 tabs,
 dotnet run --project JoinFS.UI.Dev                       # first run shows the onboarding card
 dotnet run --project JoinFS.UI.Dev -- --skip-onboarding  # start as a returning user
 dotnet run --project JoinFS.UI.Dev -- --xplane           # what the XPLANE build shows
+dotnet run --project JoinFS.UI.Dev -- --update-ready     # the update card of an installed copy ("Install")
 
 # inside the real app (see "Live wiring"), every service real
 dotnet build JoinFS\JoinFS.csproj -c FS2024-Debug -p:Platform=x64
-JoinFS\bin\FS2024-Debug\net8.0-windows\JoinFS-FS2024-Debug.exe
+JoinFS\bin\FS2024-Debug\net10.0-windows\JoinFS-FS2024-Debug.exe
 # or: dotnet run --project JoinFS\JoinFS.csproj -c FS2024-Debug -p:Platform=x64 --launch-profile "JoinFS"
 
 dotnet test JoinFS.UI.Tests/JoinFS.UI.Tests.csproj

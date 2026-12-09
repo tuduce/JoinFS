@@ -11,11 +11,26 @@ namespace JoinFS.UI.ViewModels.Overlays;
 /// Shown once at startup when a newer release exists. However it is closed, <paramref name="onClosed"/> is called so the shell can keep
 /// a reminder on screen.
 /// </summary>
-public sealed partial class UpdateAvailableViewModel(UpdateInfo update, IPlatform platform, Action onClosed) : OverlayViewModel
+/// <param name="install">Starts the installer and asks the app to close; false when the installer could not be started.</param>
+public sealed partial class UpdateAvailableViewModel(UpdateInfo update, IPlatform platform, Func<UpdateInfo, bool> install, Action onClosed)
+    : OverlayViewModel
 {
     public override string Title => Loc.T("New version available");
-    public string Message => Loc.T("A newer version of JoinFS is available.");
+
+    /// <summary>True when the installer is downloaded and verified: the card offers "Install" (restart and install) rather than the download.</summary>
+    public bool CanInstall => update.CanInstall;
+
+    public string Message => CanInstall
+        ? Loc.F("Version {0} is downloaded and ready. JoinFS closes, installs it and starts again.", update.Version)
+        : Loc.T("A newer version of JoinFS is available.");
     public string DownloadText => Loc.F("Download v{0} →", update.Version);
+
+    /// <summary>Why "Install" did nothing, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string _errorText = "";
+
+    public bool HasError => ErrorText.Length > 0;
 
     protected override void OnClosing() => onClosed();
 
@@ -24,6 +39,15 @@ public sealed partial class UpdateAvailableViewModel(UpdateInfo update, IPlatfor
     {
         platform.OpenUrl(update.Url);
         Close();
+    }
+
+    [RelayCommand]
+    private void RestartAndInstall()
+    {
+        if (install(update))
+            Close();
+        else
+            ErrorText = Loc.T("The installer could not be started. The log says why.");
     }
 }
 

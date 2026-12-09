@@ -5,7 +5,7 @@
        no reference to JoinFS, Sim or UI and no build symbol, so the app, the tools and RecordingXRay read and write the
        same bytes. Namespaces are those the code had inside JoinFS (JoinFS.Recording). -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <RootNamespace>JoinFS.Recording</RootNamespace>

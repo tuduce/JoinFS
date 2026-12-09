@@ -177,7 +177,11 @@ public sealed record FlightPlanData(
     public bool IsCleared => IsBlank && Callsign.Length == 0 && Type.Length == 0;
 }
 
-public sealed record UpdateInfo(string Version, string Url);
+/// <summary>
+/// A newer release. <paramref name="Url"/> is its page. <paramref name="CanInstall"/> is true once its installer is downloaded and
+/// verified for this copy, so the card's "Install" can run it; otherwise the user is only pointed at the page.
+/// </summary>
+public sealed record UpdateInfo(string Version, string Url, bool CanInstall = false);
 
 /// <summary>The things a global keyboard shortcut can do. The same ten the old Shortcuts window had.</summary>
 public enum ShortcutAction

@@ -4,7 +4,7 @@
        No reference to JoinFS, Sim, UI or any build symbol, so a conditional compilation symbol can
        never change a byte of the file (spec 10.8). Records are opaque (kind, track, time, bytes). -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>JoinFS.Recording.Format</RootNamespace>

@@ -1,5 +1,5 @@
 # Stage 1: publish for Alpine (linux-musl-x64)
-FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
 WORKDIR /src
 COPY JoinFS/JoinFS.csproj JoinFS/
 COPY JoinFS.Messages/JoinFS.Messages.csproj JoinFS.Messages/
@@ -26,7 +26,7 @@ RUN dotnet publish JoinFS/JoinFS.csproj \
                /app/publish/Old-Readme.txt
 
 # Stage 2: Alpine runtime
-FROM mcr.microsoft.com/dotnet/runtime:8.0-alpine
+FROM mcr.microsoft.com/dotnet/runtime:10.0-alpine
 EXPOSE 6112
 # The storage folder (LocalApplicationData, $HOME/.local/share as root) holds the node key; keep it
 # across container re-creation. Name the volume on `docker run` (see the README).

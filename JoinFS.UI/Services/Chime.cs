@@ -54,7 +54,7 @@ public static class Chime
         return stream.ToArray();
     }
 
-    // The system's own PlaySound: plain net8.0 has no sound API, and this plays on the default device with nothing to install.
+    // The system's own PlaySound: plain net10.0 has no sound API, and this plays on the default device with nothing to install.
     [DllImport("winmm.dll", EntryPoint = "PlaySoundW", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PlaySound(byte[] sound, nint module, uint flags);

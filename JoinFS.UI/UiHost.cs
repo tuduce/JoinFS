@@ -33,9 +33,13 @@ public static class UiHost
             return _servicesFactory(Platform);
 
         // No host: the fakes, with the prototype's 900 ms connect.
-        // "--skip-onboarding" starts as a returning user; "--xplane" shows what the XPLANE build shows.
+        // "--skip-onboarding" starts as a returning user; "--xplane" shows what the XPLANE build shows; "--update-ready" shows
+        // the update card of an installed copy, whose installer is downloaded ("Install" closes the window).
         UserSettings? settings = _args.Contains("--skip-onboarding") ? new UserSettings { Onboarded = true, Nickname = "HB-TDX" } : null;
-        return FakeServices.Create(TimeSpan.FromMilliseconds(900), settings, Platform, xplaneBuild: _args.Contains("--xplane"));
+        AppServices services = FakeServices.Create(TimeSpan.FromMilliseconds(900), settings, Platform, xplaneBuild: _args.Contains("--xplane"));
+        if (services.Updates is FakeUpdateChecker updates)
+            updates.CanInstall = _args.Contains("--update-ready");
+        return services;
     }
 
     /// <param name="servicesFactory">Builds the services, given the window's platform services.</param>

@@ -2,12 +2,12 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- net8.0-windows, not net8.0: a solution restore ignores the ProjectReference's
+    <!-- net10.0-windows, not net10.0: a solution restore ignores the ProjectReference's
          AdditionalProperties and resolves JoinFS.csproj with the active solution configuration
-         (e.g. FS2024-Debug, net8.0-windows). A plain net8.0 consumer then fails with NU1201, which
-         also stops the Windows Forms designer from loading. A net8.0-windows project can still
-         reference the net8.0 CONSOLE build it actually uses. -->
-    <TargetFramework>net8.0-windows</TargetFramework>
+         (e.g. FS2024-Debug, net10.0-windows). A plain net10.0 consumer then fails with NU1201, which
+         also stops the Windows Forms designer from loading. A net10.0-windows project can still
+         reference the net10.0 CONSOLE build it actually uses. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -33,9 +33,8 @@
       PlatformTarget=x64 is pinned explicitly: JoinFS.csproj's CONSOLE PropertyGroup hardcodes
       <PlatformTarget>ARM64</PlatformTarget> unconditionally (JoinFS/JoinFS.csproj line ~133) -
       contradicts CLAUDE.md's documented "CONSOLE targets x64" and produces an ARM64
-      JoinFS-CONSOLE.dll whenever nothing external overrides it (CI's build-test.yml does, via
-      /p:PlatformTarget=..., which is why this has stayed unnoticed there; JoinFS/util/buildAll.ps1
-      does not, so it hits the same bug this comment works around). Without this override, any
+      JoinFS-CONSOLE.dll whenever nothing external overrides it (JoinFS/util/package.ps1, which release.yml and
+      buildAll.ps1 use, always passes -p:PlatformTarget=..., which is why it doesn't show there). Without this override, any
       referencing exe fails to load JoinFS-CONSOLE.dll at runtime with a misleading
       FileNotFoundException (the real cause is an architecture mismatch) - this was reported as
       "worked in the design, fails identically on real hardware," not sandbox-specific.

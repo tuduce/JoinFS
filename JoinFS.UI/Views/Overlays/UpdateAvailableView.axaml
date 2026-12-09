@@ -7,11 +7,21 @@
     <StackPanel Spacing="12">
       <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Message}" FontSize="12.5" Foreground="{DynamicResource Muted2Brush}" TextWrapping="Wrap" />
-      <StackPanel Classes="footer" Margin="0,4,0,0" Spacing="18">
+      <TextBlock Text="{Binding ErrorText}" IsVisible="{Binding HasError}" FontSize="12.5" TextWrapping="Wrap"
+                 Foreground="{DynamicResource DangerBrush}" />
+      <!-- not installable here (a build run from its folder, a zip): the release page -->
+      <StackPanel Classes="footer" Margin="0,4,0,0" Spacing="18" IsVisible="{Binding !CanInstall}">
         <Button Classes="link" Command="{Binding CloseCommand}" Content="{l:T 'Close'}" FontSize="12.5"
                 Foreground="{DynamicResource AccentLinkStrongBrush}" />
         <Button Classes="link strong" Command="{Binding DownloadCommand}" Content="{Binding DownloadText}" FontSize="12.5"
                 Foreground="{DynamicResource AccentLinkStrongBrush}" />
+      </StackPanel>
+      <!-- installed: the installer is downloaded and verified. The card must fit the 180 px collapsed window, so it has one
+           row of two short actions in every language; the release page stays a link on the About card. -->
+      <StackPanel Classes="footer" Margin="0,4,0,0" Spacing="18" IsVisible="{Binding CanInstall}">
+        <Button Classes="link" Command="{Binding CloseCommand}" Content="{l:T 'Not now'}" FontSize="12.5"
+                Foreground="{DynamicResource AccentLinkStrongBrush}" />
+        <Button Classes="primary" Command="{Binding RestartAndInstallCommand}" Content="{l:T 'Install'}" />
       </StackPanel>
     </StackPanel>
   </Border>

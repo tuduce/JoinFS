@@ -1,0 +1,198 @@
+# Builds, tests and publishes a JoinFS release on GitHub's own runners (docs/installer/installer-plan.md §4.4).
+# Started by hand with the version: it tags the commit it built as v<version>, publishes the installers, the CONSOLE
+# zips and SHA256SUMS.txt (the in-app updater checks downloads against it), and sets JoinFS/util/version.txt on the
+# default branch, which releases up to 26.8 read to learn about a new version.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 26.9 (tag v26.9)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Pre-release: not offered as an update, version.txt unchanged'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run: test and build only, keep the packages as workflow artifacts; no tag, no release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # inputs reach the scripts through the environment only, never pasted into them
+  VERSION: ${{ inputs.version }}
+  DOTNET_VERSION: 10.0.x
+  INNO_VERSION: 6.7.3
+  # innosetup-6.7.3.exe from github.com/jrsoftware/issrc; the same as in winget's manifest
+  INNO_SHA256: 9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version is new and well-formed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Version must look like 26.9 or 26.9.1, not '$VERSION'"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag v$VERSION exists already"; exit 1
+          fi
+          echo "Releasing v$VERSION from $GITHUB_REF_NAME at $GITHUB_SHA"
+
+  test:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: JoinFS tests
+        run: dotnet test JoinFS.Tests/JoinFS.Tests.csproj -c FS2024-Debug -p:Platform=x64
+      - name: UI tests
+        run: dotnet test JoinFS.UI.Tests/JoinFS.UI.Tests.csproj
+      - name: RecordingXRay tests
+        run: dotnet test RecordingXRay.Tests/RecordingXRay.Tests.csproj
+      - name: JFS2 format tests
+        run: dotnet test JoinFS.Recording.Format.Tests/JoinFS.Recording.Format.Tests.csproj
+
+  build:
+    needs: check
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { configuration: FS2024, arch: x64 }
+          - { configuration: FS2020, arch: x64 }
+          - { configuration: FSX, arch: x86 }
+          - { configuration: P3D, arch: x86 }
+          - { configuration: XPLANE, arch: x64 }
+          - { configuration: CONSOLE, arch: x64 }
+          - { configuration: CONSOLE, arch: ARM64 }
+    env:
+      # signing is off until this secret exists (JoinFS/util/sign.ps1, plan stage 6)
+      CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install Inno Setup
+        if: matrix.configuration != 'CONSOLE'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
+          $tag = 'is-' + ($env:INNO_VERSION -replace '\.', '_')
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION.exe" -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw 'The Inno Setup installer is not the one pinned here' }
+          Start-Process $exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER' -Wait
+          $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "ISCC not found at $iscc" }
+          # package.ps1 takes this one over any other Inno Setup on the runner
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Build and package
+        shell: pwsh
+        run: JoinFS\util\package.ps1 -Configuration ${{ matrix.configuration }} -Arch ${{ matrix.arch }} -Version $env:VERSION
+
+      - name: Verify the architecture
+        shell: pwsh
+        run: |
+          $expected = switch ('${{ matrix.arch }}') { 'x64' { 0x8664 } 'x86' { 0x14C } 'ARM64' { 0xAA64 } }
+          $dll = Get-ChildItem 'JoinFS\bin\${{ matrix.configuration }}' -Recurse -Filter 'JoinFS-${{ matrix.configuration }}.dll' | Select-Object -First 1
+          if (-not $dll) { throw 'JoinFS-${{ matrix.configuration }}.dll not found' }
+          $bytes = [IO.File]::ReadAllBytes($dll.FullName)
+          $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+          Write-Host ('{0}: machine=0x{1:X}, expected 0x{2:X}' -f $dll.FullName, $machine, $expected)
+          if ($machine -ne $expected) { throw 'The build is not ${{ matrix.arch }}' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: JoinFS-${{ matrix.configuration }}-${{ matrix.arch }}
+          path: |
+            JoinFS/Installer/bin/*.exe
+            JoinFS/Installer/bin/*.zip
+          if-no-files-found: error
+          retention-days: ${{ inputs.dry_run && 7 || 2 }}
+
+  release:
+    needs: [test, build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # this repository is a fork: without it, gh may pick the parent
+      GH_REPO: ${{ github.repository }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      PRERELEASE: ${{ inputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: artifacts
+        run: |
+          sha256sum *.exe *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish the release
+        run: |
+          notes="Readmes/Release-$VERSION.md"
+          if [ ! -f "$notes" ]; then
+            notes="$RUNNER_TEMP/notes.md"
+            echo "Release version $VERSION" > "$notes"
+          fi
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
+          # the tag goes on the commit that was built and tested
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "JoinFS v$VERSION" --notes-file "$notes" "${flags[@]}" artifacts/*
+
+      # a release made with GITHUB_TOKEN doesn't fire docker-publish's tag trigger, but it may start it by hand
+      - name: Start the Docker image build
+        if: ${{ !inputs.prerelease }}
+        run: gh workflow run docker-publish.yml -f version="$VERSION"
+
+      # releases up to 26.8 learn about new versions only from this file
+      - uses: actions/checkout@v7
+        if: ${{ !inputs.prerelease }}
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: default-branch
+      - name: Announce in version.txt
+        if: ${{ !inputs.prerelease }}
+        working-directory: default-branch
+        run: |
+          printf '%s' "$VERSION" > JoinFS/util/version.txt
+          if git diff --quiet; then echo "version.txt says $VERSION already"; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "version.txt: $VERSION"
+          # the default branch may only change through a pull request (the repository's ruleset): then propose it
+          if ! git push origin "HEAD:$DEFAULT_BRANCH"; then
+            branch="release/version-$VERSION"
+            git push origin "HEAD:refs/heads/$branch"
+            gh pr create --base "$DEFAULT_BRANCH" --head "$branch" --title "version.txt: $VERSION" \
+              --body "The release v$VERSION is out. Merging this announces it to JoinFS 26.8 and earlier, which read this file."
+            echo "::warning::version.txt could not be pushed to $DEFAULT_BRANCH; merge the pull request to announce v$VERSION to older releases"
+          fi

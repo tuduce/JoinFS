@@ -55,6 +55,7 @@ public sealed class ScriptedLink : ISimulatorLink, INetworkLink
 internal sealed class CurrentBuild : IUpdateChecker
 {
     public UpdateInfo? CheckForUpdate() => null;
+    public bool StartInstall(UpdateInfo update) => false;
 }
 
 public class LiveLinkTests

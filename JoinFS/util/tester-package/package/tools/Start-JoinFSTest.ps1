@@ -35,13 +35,13 @@ if (-not (Test-Path $exe)) {
 # a downloaded zip marks every file as coming from the internet, which can make Windows block them
 Get-ChildItem $root -Recurse -File | Unblock-File
 
-# a framework-dependent build needs the .NET 8 Desktop Runtime (a self-contained one carries its own)
+# a framework-dependent build needs the .NET 10 Desktop Runtime (a self-contained one carries its own)
 if (-not (Test-Path (Join-Path $root "$Build\hostfxr.dll"))) {
     $runtimes = Join-Path $env:ProgramFiles 'dotnet\shared\Microsoft.WindowsDesktop.App'
-    $found = (Test-Path $runtimes) -and (Get-ChildItem $runtimes -Directory | Where-Object { $_.Name -like '8.*' })
+    $found = (Test-Path $runtimes) -and (Get-ChildItem $runtimes -Directory | Where-Object { $_.Name -like '10.*' })
     if (-not $found) {
-        Start-Process 'https://dotnet.microsoft.com/download/dotnet/8.0'
-        Stop-WithMessage "JoinFS needs the .NET 8 Desktop Runtime. The download page is opening: install 'Desktop Runtime' (Windows x64), then start JoinFS again."
+        Start-Process 'https://dotnet.microsoft.com/download/dotnet/10.0'
+        Stop-WithMessage "JoinFS needs the .NET 10 Desktop Runtime. The download page is opening: install 'Desktop Runtime' (Windows x64), then start JoinFS again."
     }
 }
 
