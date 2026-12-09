@@ -1,0 +1,248 @@
+# Installer, self-update and release pipeline: plan
+
+Branch `installer-revamp`. Planned 2026-12-09 from an interview with the owner. The same staging rules as the other
+plans: one stage, one commit `Stage N of installer-revamp`, claim the row in §6.1 before coding, and document every
+deviation in the stage's row before committing.
+
+## 1. Goals (owner)
+
+1. **CONSOLE stays a zip** (x64 and ARM64). Every other variant (FS2024, FS2020, FSX, P3D, XPLANE) gets an installer.
+2. **The installer asks the user to accept the JoinFS license** and is built so that a **data-collection agreement can be
+   added later** without redesign.
+3. **The user chooses "just me" or "everyone"**. "Everyone" may ask for elevation (UAC), like the current MSI.
+4. **The installer recognises earlier JoinFS installs of its variant**, including those made by the old installers, and
+   **removes them before installing**.
+5. **Configuration survives an update** and is used by the new version.
+6. **The installer looks like JoinFS.**
+7. **Every variant except CONSOLE notices a new release on GitHub** (GitHub is the only source of truth), **downloads
+   the new installer**, and offers to **restart JoinFS to install it**.
+8. **The release is built by a GitHub Action on GitHub-hosted runners.** It is started by hand with a version number,
+   and it creates the tag, builds, packages and publishes the release, as `build-test.yml` does today on the owner's
+   self-hosted runner.
+
+## 2. What exists today (2026-12-09)
+
+- **The installer is WiX 6** (`JoinFS/Installer/`: `JoinFS.wixproj`, `Product.wxs`, `ShortcutsDlg.wxs`,
+  `GenerateHarvestFile.ps1`, `License.rtf`). It is per-machine only and installs into
+  `[ProgramFiles(64)]\JoinFS\JoinFS-<variant>`. Its WixUI_InstallDir dialogs are grey, and the version is hard-coded
+  (`Version="26.8.0"`). For CONSOLE, the wixproj builds an MSI, zips the app folder and deletes the MSI.
+- **Older installs exist in three generations.** Each variant has its own UpgradeCode:
+
+  | Generation | Variant | UpgradeCode | Context |
+  |---|---|---|---|
+  | WiX 6 MSI (25.x–26.8) | FS2024 | `{E1F2A3B4-C5D6-47E8-9F0A-1B2C3D4E5F60}` | per-machine |
+  | | FS2020 | `{E1F2A3B4-C5D6-47E8-9F0A-1B2C3D4E5F61}` | per-machine |
+  | | FSX | `{E1F2A3B4-C5D6-47E8-9F0A-1B2C3D4E5F62}` | per-machine |
+  | | P3D | `{E1F2A3B4-C5D6-47E8-9F0A-1B2C3D4E5F63}` | per-machine |
+  | | XPLANE | `{E1F2A3B4-C5D6-47E8-9F0A-1B2C3D4E5F64}` | per-machine |
+  | VS setup project (3.2.x) | FS2020 | `{9226B045-1141-430D-BA84-94EA7E1BCD14}` | "just me" by default |
+  | | FS2024 | `{5E0660E2-5CE4-46C1-97C3-3AFBB78A144C}` | "just me" by default |
+  | | P3D | `{43E7E556-003F-4D19-B4A9-6C7A4D363A16}` | "just me" by default |
+
+  Original joinfs.net installs are out of scope (D3).
+- **The release workflow is `.github/workflows/build-test.yml`.** It is a `workflow_dispatch` with a `VERSION` input and
+  runs on `self-hosted`. The tests are commented out. The VERSION input only names the files: it never reaches the
+  binaries. The `create-release` job tags `v<VERSION>` and reads release notes from `Readmes/Release-<VERSION>.md`.
+  Existing tags look like `v26.8`.
+- **The update check is `JoinFS/Live/LiveUpdateChecker.cs`.** It reads `JoinFS/util/version.txt` on `main`, and the
+  Avalonia card `UpdateAvailableViewModel` (`JoinFS.UI/ViewModels/Overlays/InfoOverlays.cs`) only opens the releases
+  page. There is no WinForms UI any more.
+- **The app is framework-dependent** (`net8.0-windows`, and `net8.0` for CONSOLE). Nothing checks that the runtime is
+  installed. .NET 8 support ended on 10 November 2026.
+- **Where settings live:**
+  - `Settings` is an `ApplicationSettingsBase`. Its `user.config` is in
+    `%LOCALAPPDATA%\<company>\<exe>_Url_<hash of the exe's path>\<version>\user.config`.
+  - `UpgradeSettingsIfRequired` (`Program.cs`) calls `Settings.Upgrade()`, which only looks for earlier versions in
+    the same `_Url_<hash>` folder. **Moving the exe to another folder therefore starts with default settings.**
+  - Every other file (address book, logs, node keys) is in `%LOCALAPPDATA%\JoinFS-<variant>\` and
+    `Documents\JoinFS-<variant>\`, which don't depend on the exe's path.
+
+## 3. Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D1 | **Inno Setup 6.6** builds the installer, styled to look like JoinFS (built-in light style, JoinFS colours and images; a custom VCL style is possible later). WiX is removed. | owner |
+| D2 | **One installer per variant**: `JoinFS-<variant>-Setup-<version>.exe`. | owner |
+| D3 | **Only installs with a known UpgradeCode are removed** (the 8 in §2). Original joinfs.net installs are left alone. | owner |
+| D4 | **Retarget to .NET 10 (LTS, supported until November 2028)** before the installer work. The installer checks for the .NET 10 Desktop Runtime and installs Microsoft's runtime if it is missing. | owner |
+| D5 | **Code signing will use Certum's cloud signing.** The certificate is pending verification, so the workflow gets a placeholder step that is skipped until the secrets exist. | owner |
+| D6 | **Updates use the short update screen**: download in the background, ask "restart now?", then show only progress. The license page appears only if the license changed, and an agreement only if it is new. | owner |
+| D7 | **The X-Plane plugin binaries stay committed** (`libs/XPLANE/*.xpl`). The workflow doesn't build `JoinFS-XP/`. | owner |
+| D8 | **Only stable releases count as updates.** The check reads GitHub's `releases/latest`, which skips drafts and pre-releases. A beta channel can be added later. | owner |
+| D9 | **Install folders.** "Everyone" uses `{commonpf64}\JoinFS\JoinFS-<variant>` (`{commonpf32}` for FSX and P3D), the same folder as the WiX and 3.2.x installs, so their settings hash stays the same. "Just me" uses `{localappdata}\Programs\JoinFS\JoinFS-<variant>`. | owner |
+| D10 | **The app imports settings when its path changes** (stage 2), so a scope switch or a new folder keeps the configuration. This is safer than replacing the settings provider. | owner |
+| D11 | **`version.txt` on `main` is still bumped by the release action**, because installed 26.8 and earlier only learn about new releases from it. | owner |
+| D12 | **Debug builds and CONSOLE never check for updates.** | owner |
+
+## 4. Design
+
+### 4.1 Installer (Inno Setup)
+
+- **One script for every variant.** `JoinFS/Installer/JoinFS.iss` is compiled with `ISCC /DVariant=FS2024
+  /DAppVersion=26.9 /DArch=x64 /DSourceDir=...`, and an include file per variant holds its AppId, x86/x64 and old
+  UpgradeCodes. **The AppIds are new GUIDs, one per variant, fixed forever**: Inno upgrades in place by AppId.
+- **Scope.** `PrivilegesRequired=lowest` and `PrivilegesRequiredOverridesAllowed=dialog commandline`:
+  - Setup asks "Install for me only / for all users".
+  - `{autopf}` then resolves to the per-user or per-machine folder (D9), and the uninstall entry goes to HKCU or HKLM
+    to match.
+  - On a later run, `UsePreviousPrivileges` reuses the previous scope.
+  - `/CURRENTUSER` and `/ALLUSERS` pick the scope from the command line (used by the updater).
+- **Pages.**
+  - **Welcome.**
+  - **License** (`License.rtf`).
+  - **Agreements.** This is the extension point, empty for now; see below.
+  - **Folder.**
+  - **Shortcuts.** Desktop and Start-menu tasks, both checked, as today.
+  - **Ready.**
+  - **Progress.**
+  - **Finish**, with "Start JoinFS", run as the original user.
+- **Agreements extension point.**
+  - Agreements are a list in `Installer/agreements.iss`: id, version, RTF file, and whether they are required or
+    optional. Each one becomes a page with an accept checkbox.
+  - Acceptance is recorded **per user** in `HKCU\Software\JoinFS\Agreements\<id> = <version>`. The license's own
+    acceptance (D6) is recorded the same way.
+  - The agreement files also ship to `{app}\agreements\` with an `agreements.json`. The app reads them, because on an
+    "everyone" install only the installing user saw the pages: the app must show any agreement a user has not
+    accepted at that version.
+  - The data-collection stage (§6, later) adds one entry and the app's card. Whether that consent is optional and how it
+    is revoked are decided in that stage.
+- **Removing old installs** (`PrepareToInstall` in `[Code]`):
+  1. **Old MSIs.** For each UpgradeCode of this variant (§2), call `MsiEnumRelatedProducts` (msi.dll, from Pascal
+     Script). For each product found, run `msiexec /x {ProductCode} /passive`. `/passive` rather than `/qn` lets
+     Windows Installer show its own UAC prompt when the old product is per-machine and Setup runs per-user.
+  2. **This variant in the other scope.** If the Inno install of this variant exists in the other scope (HKLM vs HKCU
+     uninstall key), run its `UninstallString /VERYSILENT`, elevated when it is per-machine.
+  3. **What is listed first.** The ready page lists what will be removed.
+  4. **What can't be removed.** A per-user MSI installed by another Windows user can't be removed (Windows Installer
+     limit). Setup says so and continues.
+- **Runtime.**
+  - Check for `Microsoft.WindowsDesktop.App 10.*` in the right architecture: x86 for FSX/P3D, x64 otherwise.
+  - If it is missing, download Microsoft's Desktop Runtime installer (Inno 6.6's download page) and run it with
+    `/install /quiet /norestart`. This needs elevation, and Windows asks.
+  - The runtime URL and version are one define, kept up to date by the release action or a stage-1 script.
+- **Running JoinFS.** `CloseApplications=yes` (Restart Manager) closes every running instance of the variant (up to
+  `MAX_INSTANCES`), and `AppMutex` uses a per-variant mutex that the app creates.
+- **Look.**
+  - `WizardStyle=modern windows11`, which is light like the JoinFS content area.
+  - `WizardImageFile` is the dark sidebar (`#11161D`) with the moth logo, and `WizardSmallImageFile` the app icon.
+  - The accent colour is `#0091CE`. Images are generated at 100–250 % DPI from `JoinFS.UI/Resources`.
+- **Uninstall.** It removes the app folder and the shortcuts. It asks whether to also delete settings and data
+  (`%LOCALAPPDATA%\JoinFS-<variant>`, `Documents\JoinFS-<variant>`); the default is to keep them. A silent uninstall
+  always keeps them.
+- **Update mode.** The updater passes `/UPDATE`:
+  - `ShouldSkipPage` skips every page except License (when the accepted version differs), new Agreements, and
+    Progress.
+  - At the end it starts JoinFS again with the arguments the updater passed in `/RESTARTARGS="..."`, using
+    `runasoriginaluser`, so an elevated per-machine update doesn't start JoinFS elevated.
+- **CONSOLE.** A packaging script (`JoinFS/util/package.ps1`, shared with the workflow) zips the published folder. The
+  wixproj is gone.
+
+### 4.2 Settings across folders (app)
+
+The goal is that a new `_Url_<hash>` folder doesn't mean default settings. Before `Settings.Default` is first read:
+
+- **When it applies.** The current `_Url_<hash>` folder holds no `user.config` at any version.
+- **Where it looks.** It searches the sibling folders of the same exe name for the newest `user.config`: first by
+  version folder, then by modified time. It also looks under the older company folder (`%LOCALAPPDATA%\JoinFS\`, as
+  the 3.2.x P3D build shows).
+- **What it does.** It copies that file into `<current folder>\<its version>\user.config`. The existing
+  `UpgradeSettingsIfRequired` then upgrades it as usual.
+- **Where the code goes.** It is a small class with the file system behind an interface, so it can be unit-tested with
+  temporary folders.
+
+### 4.3 In-app updater (app, every variant but CONSOLE)
+
+- **`GitHubReleaseSource`** replaces the `version.txt` fetch in `LiveUpdateChecker`:
+  - It calls `GET https://api.github.com/repos/tuduce/JoinFS/releases/latest` with a `User-Agent`.
+  - It reads `tag_name` (`v26.9` → `26.9`) and finds the asset `JoinFS-<variant>-Setup-<version>.exe` and
+    `SHA256SUMS.txt`.
+  - It checks at start-up and every 24 h, well inside the 60 requests/hour unauthenticated limit. A failure is logged
+    to Monitor, and the user isn't bothered.
+  - `IsNewer` stays.
+- **Download.** The installer is downloaded in the background to `%LOCALAPPDATA%\JoinFS-<variant>\Updates\` and checked
+  against `SHA256SUMS.txt`. Once signing is on (D5), the app also checks that the Authenticode signature is valid and
+  that the publisher matches. A file that fails either check is deleted and not offered.
+- **Card.** `UpdateAvailableViewModel` gets "Restart and install" (shown once the download has been verified), "Later"
+  and the release notes link. `UpdateInfo` grows a local file path and a ready flag.
+- **Restart and install:**
+  1. Start the installer with `/UPDATE /SP- /<CURRENTUSER|ALLUSERS> /RESTARTARGS="<this instance's args>"`. The scope
+     is read from where the app runs (its uninstall key in HKCU or HKLM).
+  2. Then close JoinFS normally, so settings are saved.
+  3. Other instances are closed by the installer's Restart Manager.
+- **Old installs.** A copy installed by the old MSIs is also offered the update (it runs 26.9+ code only after the first
+  manual install, so this matters from the release after that).
+- **Builds without the updater.** It isn't built for CONSOLE (`#if !CONSOLE`, and `Live/` is already left out of it),
+  and Debug builds don't check (D12).
+
+### 4.4 Release workflow (GitHub-hosted)
+
+`release.yml` replaces `build-test.yml`. It has a `workflow_dispatch` input `VERSION`, and it checks that the input
+matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jobs:
+
+1. **`test`** (`windows-latest`) runs the four test projects: JoinFS.Tests with `-c FS2024-Debug -p:Platform=x64`, as
+   CI does.
+2. **`build`** (`windows-latest`, matrix of 7: the five variants, plus CONSOLE x64 and CONSOLE ARM64):
+   - It publishes the app with `-p:Version=<VERSION> -p:FileVersion=<VERSION>`, so the version is stamped from the input
+     and nothing is hard-coded.
+   - It verifies the architecture with the existing step.
+   - It runs the signing placeholder for the app exes (see the signing step below).
+   - It installs a pinned Inno Setup 6.6.x and runs `ISCC` (CONSOLE: zip).
+   - It signs the setup and the uninstaller through Inno's `SignTool` (placeholder).
+   - It uploads the artifact.
+3. **`release`** (`ubuntu-latest`, `contents: write`):
+   - It downloads the artifacts and writes `SHA256SUMS.txt`.
+   - It creates tag `v<VERSION>` **on the commit that was built** (`github.sha`) and publishes the release with the
+     setups, zips and checksums, and the notes from `Readmes/Release-<VERSION>.md` (or the default text).
+   - It commits `JoinFS/util/version.txt = <VERSION>` to `main` (D11).
+
+**Signing placeholder.**
+- `JoinFS/util/sign.ps1 -Files ...` does nothing and logs "signing skipped" unless the `CERTUM_*` secrets are set.
+- Stage 6 fills it in. Certum's cloud signing normally logs in with a one-time code from a phone app, so running it
+  unattended on a hosted runner is the open risk of that stage. Check Certum's current CI options then.
+
+`docker-publish.yml` is untouched. `buildAll.ps1` becomes a local wrapper around the same `package.ps1`.
+
+## 5. Risks
+
+- **Mixed scopes.** An "everyone" install plus a per-user 3.2.x install made by another Windows user can't be fully
+  cleaned (§4.1). This is rare, and it is reported.
+- **Out-of-support runtime until stage 1 ships.** Until .NET 10 ships, users stay on an out-of-support runtime.
+  Stage 1 comes first for that reason.
+- **The first update is a hop.** Installed 26.8 and earlier can only announce through `version.txt` and the releases
+  page, so the first new installer is always installed by hand. Self-update works from the release after that.
+- **An unsigned installer that updates itself** relies only on the checksum from the same release until stage 6. That
+  is accepted, and it is why the Authenticode check is built into stage 5 ready to switch on.
+- **Inno's look is close, not identical**, to the Avalonia window (D1, accepted by the owner).
+
+## 6. Stages
+
+| # | Stage | Contents | Done when |
+|---|---|---|---|
+| 1 | .NET 10 | Retarget every project (`JoinFS`, `JoinFS.UI`, the standalone libraries, tests, `JoinFS.UI.Dev`, tools) to `net10.0`/`net10.0-windows`. Update `global.json` if any, the Dockerfile base images, and the `dotnet` setup in all workflows. Fix what breaks (Avalonia 11.3, SimConnect interop, `System.Configuration`). | All tests pass; FS2024 and XPLANE field-tested one evening; CONSOLE hub on minion runs the new image |
+| 2 | Settings across folders | §4.2, with unit tests. Adds the per-variant `AppMutex` the installer will use. | Tests; manual: copy the exe to a new folder, it starts with the old settings |
+| 3 | Inno installer | §4.1 except update mode: script, per-variant includes, scope dialog, pages, agreements framework (empty list), old-install removal, runtime check, images and style, uninstall. `package.ps1`; WiX project removed; `buildAll.ps1` and CLAUDE.md "Build" updated. | Manual on a clean VM: fresh "just me" and "everyone"; over a WiX 26.8 install (removed, settings kept); over a 3.2.x install; scope switch; uninstall keeps or removes data as asked |
+| 4 | Release workflow | §4.4 with the signing placeholder. `build-test.yml` removed. | A dry run on a fork or a `-rc` version creates tag, release, checksums and the `version.txt` commit; the assets install |
+| 5 | In-app updater | §4.3 plus the installer's update mode (§4.1). The UI card in `JoinFS.UI` with its tests (fake services). | Release N installed, release N+1 published (test repo or pre-release override for testing), "Restart and install" updates in both scopes and restarts JoinFS with its arguments; license-changed path shows only the license |
+| 6 | Certum signing | Fill `sign.ps1` and the Inno `SignTool`; switch on the Authenticode check in the updater. | Waiting for the certificate; signed release verified on a clean PC (no SmartScreen block, publisher shown) |
+| later | Data-collection agreement | One entry in `agreements.iss`, the app's consent card and setting, and what is collected. | Its own plan |
+
+### 6.1 Status
+
+| # | Status | Notes |
+|---|---|---|
+| 1 | open | |
+| 2 | open | |
+| 3 | open | |
+| 4 | open | |
+| 5 | open | |
+| 6 | blocked | Certum certificate pending verification |
+
+### 6.2 Rules
+
+As in the other plans:
+
+- **Claim the row before coding.**
+- **One commit per stage**, named `Stage N of installer-revamp`.
+- **A session that ends before its stage is done** commits nothing and leaves a resume note in §6.1.
+- **Every deviation** (deferred, pulled forward, added or dropped) goes into the row of the stage that now takes it
+  before committing.
