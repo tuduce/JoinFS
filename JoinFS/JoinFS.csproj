@@ -14,7 +14,7 @@
   <!-- FS2024-Debug custom configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FS2024-Debug' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 	<PlatformTarget>x64</PlatformTarget>
     <DefineConstants>DEBUG;TRACE;FS2024;X64;SIMCONNECT</DefineConstants>
     <OutputPath>bin\FS2024-Debug\</OutputPath>
@@ -23,7 +23,7 @@
   <!-- FS2024 Release configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FS2024' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 	  <PlatformTarget>x64</PlatformTarget>
     <DefineConstants>TRACE;FS2024;X64;SIMCONNECT</DefineConstants>
     <Optimize>true</Optimize>
@@ -33,7 +33,7 @@
   <!-- FS2020-Debug custom configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FS2020-Debug' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 		  <PlatformTarget>x64</PlatformTarget>
     <DefineConstants>DEBUG;TRACE;FS2020;X64;SIMCONNECT</DefineConstants>
     <OutputPath>bin\FS2020-Debug\</OutputPath>
@@ -42,7 +42,7 @@
   <!-- FS2020 Release configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FS2020' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 	  <PlatformTarget>x64</PlatformTarget>
     <DefineConstants>TRACE;FS2020;X64;SIMCONNECT</DefineConstants>
     <Optimize>true</Optimize>
@@ -52,7 +52,7 @@
   <!-- FSX-Debug custom configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FSX-Debug' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 	  <PlatformTarget>x86</PlatformTarget>
     <DefineConstants>DEBUG;TRACE;FSX;SIMCONNECT</DefineConstants>
     <OutputPath>bin\FSX-Debug\</OutputPath>
@@ -61,7 +61,7 @@
   <!-- FSX Release configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'FSX' ">
 	  <OutputType>WinExe</OutputType>
-	  <TargetFramework>net8.0-windows</TargetFramework>
+	  <TargetFramework>net10.0-windows</TargetFramework>
 	  <PlatformTarget>x86</PlatformTarget>
     <DefineConstants>TRACE;FSX;SIMCONNECT</DefineConstants>
     <Optimize>true</Optimize>
@@ -71,7 +71,7 @@
 	<!-- P3D-Debug custom configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'P3D-Debug' ">
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows</TargetFramework>
 		<PlatformTarget>x86</PlatformTarget>
 		<DefineConstants>DEBUG;TRACE;P3D;SIMCONNECT</DefineConstants>
 		<OutputPath>bin\P3D-Debug\</OutputPath>
@@ -80,7 +80,7 @@
 	<!-- P3D Release configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'P3D' ">
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows</TargetFramework>
 		<PlatformTarget>x86</PlatformTarget>
 		<DefineConstants>TRACE;P3D;SIMCONNECT</DefineConstants>
 		<Optimize>true</Optimize>
@@ -90,7 +90,7 @@
 	<!-- XPLANE-Debug custom configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'XPLANE-Debug' ">
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows</TargetFramework>
 		<PlatformTarget>x64</PlatformTarget>
 		<DefineConstants>DEBUG;TRACE;XPLANE;X64</DefineConstants>
 		<OutputPath>bin\XPLANE-Debug\</OutputPath>
@@ -99,7 +99,7 @@
 	<!-- XPLANE Release configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'XPLANE' ">
 		<OutputType>WinExe</OutputType>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows</TargetFramework>
 		<PlatformTarget>x64</PlatformTarget>
 		<DefineConstants>TRACE;XPLANE;X64</DefineConstants>
 		<Optimize>true</Optimize>
@@ -109,7 +109,7 @@
 	<!-- CONSOLE-Debug custom configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'CONSOLE-Debug' ">
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
 		<PlatformTarget>ARM64</PlatformTarget>
 		<DefineConstants>DEBUG;TRACE;CONSOLE</DefineConstants>
 		<OutputPath>bin\CONSOLE-Debug\</OutputPath>
@@ -118,9 +118,9 @@
 	<!-- CONSOLE Release configuration -->
 	<PropertyGroup Condition=" '$(Configuration)' == 'CONSOLE' ">
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
 		<PlatformTarget>ARM64</PlatformTarget>
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
 		<DefineConstants>TRACE;CONSOLE</DefineConstants>
 		<Optimize>true</Optimize>
 		<OutputPath>bin\CONSOLE\</OutputPath>
@@ -190,8 +190,8 @@
 	<ItemGroup>
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="DnsClient" Version="1.8.0" />
-		<PackageReference Include="System.Resources.Extensions" Version="8.0.0" />
-		<PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
+		<PackageReference Include="System.Resources.Extensions" Version="10.0.16" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.16" />
 	</ItemGroup>
 
 	<!-- CONSOLE references -->

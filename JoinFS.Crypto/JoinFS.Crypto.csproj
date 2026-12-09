@@ -5,7 +5,7 @@
        cryptography: no sockets, no clock of its own, no reference to JoinFS and no build symbol, so every
        configuration computes the same bytes. No Noise and no sealing (plan D1). -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <RootNamespace>JoinFS.Net.Crypto</RootNamespace>

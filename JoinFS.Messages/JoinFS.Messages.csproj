@@ -5,7 +5,7 @@
        build symbol, so one conditional compilation symbol can never make two builds disagree on a byte.
        Namespaces are those the code had inside JoinFS (JoinFS.Net, JoinFS.Net.Jfp2, ...Codecs). -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <RootNamespace>JoinFS.Net</RootNamespace>

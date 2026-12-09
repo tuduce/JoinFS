@@ -12,7 +12,7 @@ FIRST TIME ONLY
 ---------------
 1. Right-click the zip file > Properties > tick "Unblock" (bottom right) > OK.
 2. Extract the whole zip to a folder of your choice, for example Documents\JoinFS-test.
-3. JoinFS needs the free Microsoft ".NET 8 Desktop Runtime". If it is missing, the start
+3. JoinFS needs the free Microsoft ".NET 10 Desktop Runtime". If it is missing, the start
    script tells you and opens the download page.
 
 

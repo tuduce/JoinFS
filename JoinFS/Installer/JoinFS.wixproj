@@ -4,7 +4,7 @@
     <OutputType>Package</OutputType>
     <Configuration Condition=" '$(Configuration)' == '' ">FS2024</Configuration>
     <OutputPath>bin\$(Configuration)\</OutputPath>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   
@@ -43,10 +43,10 @@
   
   <!-- Set HarvestPath based on Configuration -->
   <PropertyGroup Condition=" '$(Configuration)' == 'CONSOLE' ">
-    <HarvestPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net8.0'))</HarvestPath>
+    <HarvestPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net10.0'))</HarvestPath>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' != 'CONSOLE' ">
-    <HarvestPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net8.0-windows'))</HarvestPath>
+    <HarvestPath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net10.0-windows'))</HarvestPath>
   </PropertyGroup>
 
   <Target Name="HarvestFiles" BeforeTargets="Compile" AfterTargets="ResolveProjectReferences">
@@ -71,7 +71,7 @@
   <!-- Create ZIP archive for CONSOLE configuration after MSI is built, then clean up MSI files -->
   <Target Name="CreateZipArchiveForConsole" AfterTargets="Build" Condition=" '$(Configuration)' == 'CONSOLE' ">
     <PropertyGroup>
-      <SourcePath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net8.0'))</SourcePath>
+      <SourcePath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\bin\$(Configuration)\net10.0'))</SourcePath>
       <ZipFileName>JoinFS-CONSOLE.zip</ZipFileName>
       <ZipOutputPath>$(MSBuildProjectDirectory)\$(OutputPath)$(ZipFileName)</ZipOutputPath>
     </PropertyGroup>

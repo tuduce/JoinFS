@@ -57,7 +57,7 @@ frame browser, map, inspector and a multi-track timeline.
 
 ## 1. What exists today (before the port)
 
-`RecordingXRay/` is a `net8.0-windows` WinForms app (`Form1`, ~1250 lines in total).
+`RecordingXRay/` is a `net10.0-windows` WinForms app (`Form1`, ~1250 lines in total).
 
 - `RecordingReader.cs` is the parser and **should be kept as is** (see section 9 for one gap). Model: `RecordingFile` ->
   `RecordedAircraft` / `RecordedObject` -> `List<RecordedFrame>`. Frame types handled: `ObjectPosition`,
@@ -70,7 +70,7 @@ frame browser, map, inspector and a multi-track timeline.
 
 - Convert `RecordingXRay.csproj` to Avalonia 11.x: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`,
   `Avalonia.Fonts.Inter` is **not** wanted. Use `CommunityToolkit.Mvvm` for MVVM. Remove `Form1*`, `UseWindowsForms`.
-- Target `net8.0` (Avalonia is cross-platform). Keep the project in `JoinFS.sln` under the same name.
+- Target `net10.0` (Avalonia is cross-platform). Keep the project in `JoinFS.sln` under the same name.
 - Theme: `FluentTheme`, `RequestedThemeVariant="Dark"`, dark only for v1.
 - The map is a **custom-drawn control**, matching the mock-up: dark background, lat/lon graticule, trails, markers.
   No Mapsui. A basemap of OpenStreetMap standard tiles is drawn underneath (milestone 5); it is optional and can be switched off.
