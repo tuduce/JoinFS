@@ -671,7 +671,24 @@ public sealed class FakeMonitorSource : IMonitorSource
 
 public sealed class FakeUpdateChecker : IUpdateChecker
 {
-    public UpdateInfo? CheckForUpdate() => new("26.7.0", "https://github.com/tuduce/JoinFS/releases");
+    /// <summary>Whether the fake release's installer is ready, as for an installed copy.</summary>
+    public bool CanInstall { get; set; }
+
+    /// <summary>Whether starting the installer works.</summary>
+    public bool StartSucceeds { get; set; } = true;
+
+    /// <summary>The updates whose installer was started.</summary>
+    public List<UpdateInfo> Started { get; } = [];
+
+    public UpdateInfo? CheckForUpdate() => new("26.7.0", "https://github.com/tuduce/JoinFS/releases", CanInstall);
+
+    public bool StartInstall(UpdateInfo update)
+    {
+        if (!StartSucceeds || !update.CanInstall)
+            return false;
+        Started.Add(update);
+        return true;
+    }
 }
 
 public sealed class FakeXPlaneScanSource : IXPlaneScanSource

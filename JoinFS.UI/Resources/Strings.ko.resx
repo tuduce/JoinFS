@@ -1290,4 +1290,10 @@
   <data name="Show window" xml:space="preserve">
     <value>창 표시</value>
   </data>
+  <data name="Version {0} is downloaded and ready. JoinFS closes, installs it and starts again." xml:space="preserve">
+    <value>버전 {0}이(가) 다운로드되어 준비되었습니다. JoinFS가 종료되고, 설치한 뒤 다시 시작됩니다.</value>
+  </data>
+  <data name="The installer could not be started. The log says why." xml:space="preserve">
+    <value>설치 프로그램을 시작할 수 없습니다. 이유는 로그에 있습니다.</value>
+  </data>
 </root>

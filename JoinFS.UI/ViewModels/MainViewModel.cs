@@ -279,7 +279,11 @@ public sealed partial class MainViewModel : ObservableObject, IShell
     public bool ShowUpdateBadge => IsCollapsed && HasUpdateReminder;
 
     // The release check runs in the background, so it is asked at each poll until it has an answer. The card is shown once per run.
-    private bool _updateAnnounced;
+    // the release the update card was shown for; a newer one found later in the same run is announced again
+    private string? _announcedUpdate;
+
+    /// <summary>The app should close: an update's installer was started and waits for it. The window closes, and with it JoinFS.</summary>
+    public event EventHandler? ExitRequested;
 
     /// <summary>The one card open, over the main window or over the window of the tab that opened it (<see cref="OverlayTab"/>).</summary>
     [ObservableProperty]
@@ -734,19 +738,28 @@ public sealed partial class MainViewModel : ObservableObject, IShell
     }
 
     /// <summary>
-    /// Tells the user once that a newer release exists. Like a message, it waits while another card is open (the first-run card
+    /// Tells the user once per release that a newer one exists. Like a message, it waits while another card is open (the first-run card
     /// included), so as not to cover what the user is doing.
     /// </summary>
     private void AnnounceUpdate()
     {
-        if (_updateAnnounced || Overlay is not null)
+        if (Overlay is not null)
             return;
 
-        if (_services.Updates.CheckForUpdate() is not { } update)
+        if (_services.Updates.CheckForUpdate() is not { } update || update.Version == _announcedUpdate)
             return;
 
-        _updateAnnounced = true;
-        ShowOverlay(new UpdateAvailableViewModel(update, _services.Platform, () => HasUpdateReminder = true));
+        _announcedUpdate = update.Version;
+        ShowOverlay(new UpdateAvailableViewModel(update, _services.Platform, InstallUpdate, () => HasUpdateReminder = true));
+    }
+
+    /// <summary>The card's "Install": the installer starts and waits for JoinFS to close, so the app closes.</summary>
+    private bool InstallUpdate(UpdateInfo update)
+    {
+        if (!_services.Updates.StartInstall(update))
+            return false;
+        ExitRequested?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     partial void OnIsExpandedChanged(bool value) => RefreshVisibleTab();

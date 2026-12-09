@@ -442,6 +442,50 @@ public class RenderTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_update_card_keeps_its_buttons_inside_the_card_in_every_language(bool canInstall)
+    {
+        System.Globalization.CultureInfo before = JoinFS.UI.Localization.Loc.Culture;
+        var (window, main, rig) = Open(expanded: false);
+        try
+        {
+            foreach (string language in new[] { "", "de", "es", "fr", "it", "ko", "nl", "pt", "ru" })
+            {
+                // the card's texts are looked up when it is built, so the language is set first
+                JoinFS.UI.Localization.Loc.Culture = language == "" ? System.Globalization.CultureInfo.InvariantCulture : System.Globalization.CultureInfo.GetCultureInfo(language);
+                UpdateAvailableViewModel overlay = new(new UpdateInfo("0.0.4", "https://example.org/release", canInstall), rig.Platform, _ => true, () => { });
+                main.ShowOverlay(overlay);
+                Settle();
+
+                Border card = Find<JoinFS.UI.Views.Overlays.UpdateAvailableView>(window).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("dialog"));
+                Rect inside = new Rect(card.Bounds.Size).Deflate(card.Padding);
+                List<Button> buttons = [.. card.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
+                Assert.Equal(2, buttons.Count);
+                // the collapsed window is 180 px high, and a card taller than it is cut off at the bottom
+                Rect cardInWindow = new(card.TranslatePoint(new Point(0, 0), window)!.Value, card.Bounds.Size);
+                Assert.True(cardInWindow.Top >= 0 && cardInWindow.Bottom <= window.Bounds.Height, $"the card spans {cardInWindow.Top}-{cardInWindow.Bottom} ({(language == "" ? "en" : language)}), the window 0-{window.Bounds.Height}");
+                foreach (Button button in buttons)
+                {
+                    Rect bounds = new(button.TranslatePoint(new Point(0, 0), card)!.Value, button.Bounds.Size);
+                    string what = $"'{button.Content}' ({(language == "" ? "en" : language)})";
+                    Assert.True(button.Bounds.Width >= button.DesiredSize.Width - 0.5, $"{what} is cut short");
+                    Assert.True(bounds.Left >= inside.Left - 0.5 && bounds.Right <= inside.Right + 0.5, $"{what} spans {bounds.Left}-{bounds.Right}, the card {inside.Left}-{inside.Right}");
+                }
+                Snapshot(window, $"update-{(canInstall ? "install" : "link")}-{(language == "" ? "en" : language)}");
+                overlay.CloseCommand.Execute(null);
+                Settle();
+                Assert.False(main.IsOverlayOpen);
+            }
+        }
+        finally
+        {
+            JoinFS.UI.Localization.Loc.Culture = before;
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void The_xplane_build_shows_its_settings_card_and_label_options()
     {

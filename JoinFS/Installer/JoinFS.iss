@@ -98,13 +98,16 @@ Name: "{autoprograms}\JoinFS\{#AppName}"; Filename: "{app}\{#ExeName}"; Tasks: s
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#ExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; an update (/UPDATE) starts JoinFS again with the arguments it ran with, as the user who started Setup, never elevated
+Filename: "{app}\{#ExeName}"; Parameters: "{code:RestartArgs}"; Flags: nowait runasoriginaluser; Check: IsUpdate
+Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: not IsUpdate
 
 [Code]
 const
   AGREEMENTS_KEY = 'Software\JoinFS\Agreements';
   UNINSTALL_KEY = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1';
   INSTALLSTATE_DEFAULT = 5;
+  BM_CLICK = $00F5;
 
 { ---- Agreements (the list is in agreements.iss) ---- }
 
@@ -289,10 +292,80 @@ begin
   end;
 end;
 
+{ ---- Update mode: JoinFS's updater starts Setup with /UPDATE (docs/installer/installer-plan.md §4.1) ---- }
+
+var
+  UpdateMode: Boolean;
+
+function IsUpdate: Boolean;
+begin
+  Result := UpdateMode;
+end;
+
+function HasSwitch(Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then Result := True;
+end;
+
+{ /RESTARTARGS=<hex>: JoinFS's command line as four hex digits per UTF-16 unit (JoinFS/Install/UpdateRelease.cs), so no
+  quote or space reaches Setup's own command line }
+function RestartArgs(Param: String): String;
+var
+  Hex: String;
+  I: Integer;
+begin
+  Result := '';
+  Hex := ExpandConstant('{param:RESTARTARGS}');
+  I := 1;
+  while I + 3 <= Length(Hex) do begin
+    Result := Result + Chr(StrToIntDef('$' + Copy(Hex, I, 4), 32));
+    I := I + 4;
+  end;
+end;
+
+{ JoinFS started Setup and is closing now: wait for it, rather than tell the user it is running }
+procedure WaitForJoinFS;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while CheckForMutexes('{#AppName}.Running,Global\{#AppName}.Running') and (Waited < 60) do begin
+    Sleep(500);
+    Waited := Waited + 1;
+  end;
+end;
+
+var
+  LicenseChecked, LicenseDiffers: Boolean;
+
+{ the license this user accepted is recorded as the SHA-256 of its text: a changed text is asked for again. Unpacking it
+  takes a while in a solid archive, and the wizard asks often, so once. }
+function LicenseChanged: Boolean;
+var
+  Accepted: String;
+begin
+  if not LicenseChecked then begin
+    LicenseChecked := True;
+    LicenseDiffers := True;
+    if RegQueryStringValue(HKCU, AGREEMENTS_KEY, 'License', Accepted) then begin
+      ExtractTemporaryFile('license.rtf');
+      LicenseDiffers := CompareText(Accepted, GetSHA256OfFile(ExpandConstant('{tmp}\license.rtf'))) <> 0;
+    end;
+    Log('License changed since this user accepted it: ' + IntToStr(Ord(LicenseDiffers)));
+  end;
+  Result := LicenseDiffers;
+end;
+
 { ---- Wizard ---- }
 
 function InitializeSetup: Boolean;
 begin
+  UpdateMode := HasSwitch('/UPDATE');
+  if UpdateMode then WaitForJoinFS;
   FindOldProducts;
   FindOtherScope;
   RuntimeMissing := not HasRuntime;
@@ -311,6 +384,15 @@ end;
 function AgreementAnswered(I: Integer): Boolean;
 begin
   Result := Agreements[I].Accept.Checked or (not Agreements[I].Required and Agreements[I].Decline.Checked);
+end;
+
+{ this user already answered this version of the agreement }
+function AgreementKnown(I: Integer): Boolean;
+var
+  Answer: String;
+begin
+  Result := RegQueryStringValue(HKCU, AGREEMENTS_KEY, Agreements[I].Id, Answer)
+    and ((Answer = Agreements[I].Version) or (Answer = 'declined:' + Agreements[I].Version));
 end;
 
 procedure AgreementChoiceClick(Sender: TObject);
@@ -370,9 +452,28 @@ begin
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
 end;
 
+{ an update shows only what is new to this user (D6): a changed license, an agreement not answered at its version, and
+  the progress }
+function ShouldSkipPage(PageID: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not UpdateMode then Exit;
+  if PageID = wpLicense then
+    Result := not LicenseChanged
+  else begin
+    I := AgreementOf(PageID);
+    if I >= 0 then Result := AgreementKnown(I)
+    else Result := True;
+  end;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   AgreementChoiceClick(nil);
+  { the wizard always stops on the Ready page as it starts, whatever ShouldSkipPage says: an update goes on by itself }
+  if UpdateMode and (CurPageID = wpReady) then PostMessage(WizardForm.NextButton.Handle, BM_CLICK, 0, 0);
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
@@ -430,6 +531,7 @@ var
 begin
   Result := '';
 
+  Log('Looking for running copies');
   while RunningCopies > 0 do
     if SuppressibleMsgBox(CustomMessage('StillRunning'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then begin
       Result := CustomMessage('StillRunningError');
@@ -489,6 +591,8 @@ begin
   { the license by the hash of its text, so the updater can tell when it changed }
   RegWriteStringValue(HKCU, AGREEMENTS_KEY, 'License', GetSHA256OfFile(ExpandConstant('{app}\agreements\license.rtf')));
   for I := 0 to GetArrayLength(Agreements) - 1 do begin
+    { a page an update skipped was answered before: that answer stays }
+    if not Agreements[I].Accept.Checked and not Agreements[I].Decline.Checked then Continue;
     if Agreements[I].Accept.Checked then Answer := Agreements[I].Version
     else Answer := 'declined:' + Agreements[I].Version;
     RegWriteStringValue(HKCU, AGREEMENTS_KEY, Agreements[I].Id, Answer);

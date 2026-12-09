@@ -1290,4 +1290,10 @@
   <data name="Show window" xml:space="preserve">
     <value>Fenster zeigen</value>
   </data>
+  <data name="Version {0} is downloaded and ready. JoinFS closes, installs it and starts again." xml:space="preserve">
+    <value>Version {0} ist heruntergeladen und bereit. JoinFS wird geschlossen, installiert sie und startet neu.</value>
+  </data>
+  <data name="The installer could not be started. The log says why." xml:space="preserve">
+    <value>Das Installationsprogramm konnte nicht gestartet werden. Der Grund steht im Protokoll.</value>
+  </data>
 </root>

@@ -1290,4 +1290,10 @@
   <data name="Show window" xml:space="preserve">
     <value>Mostrar janela</value>
   </data>
+  <data name="Version {0} is downloaded and ready. JoinFS closes, installs it and starts again." xml:space="preserve">
+    <value>A versão {0} foi transferida e está pronta. O JoinFS fecha, instala-a e reinicia.</value>
+  </data>
+  <data name="The installer could not be started. The log says why." xml:space="preserve">
+    <value>Não foi possível iniciar o instalador. O registo indica o motivo.</value>
+  </data>
 </root>

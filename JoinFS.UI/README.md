@@ -14,6 +14,7 @@ Every screen of the handoff is built (the collapsed and expanded shell, 11 tabs,
 dotnet run --project JoinFS.UI.Dev                       # first run shows the onboarding card
 dotnet run --project JoinFS.UI.Dev -- --skip-onboarding  # start as a returning user
 dotnet run --project JoinFS.UI.Dev -- --xplane           # what the XPLANE build shows
+dotnet run --project JoinFS.UI.Dev -- --update-ready     # the update card of an installed copy ("Install")
 
 # inside the real app (see "Live wiring"), every service real
 dotnet build JoinFS\JoinFS.csproj -c FS2024-Debug -p:Platform=x64

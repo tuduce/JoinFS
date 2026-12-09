@@ -1290,4 +1290,10 @@
   <data name="Show window" xml:space="preserve">
     <value>Показать окно</value>
   </data>
+  <data name="Version {0} is downloaded and ready. JoinFS closes, installs it and starts again." xml:space="preserve">
+    <value>Версия {0} загружена и готова. JoinFS закроется, установит её и запустится снова.</value>
+  </data>
+  <data name="The installer could not be started. The log says why." xml:space="preserve">
+    <value>Не удалось запустить установщик. Причина указана в журнале.</value>
+  </data>
 </root>

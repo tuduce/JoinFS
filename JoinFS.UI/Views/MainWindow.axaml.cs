@@ -58,6 +58,7 @@ public partial class MainWindow : Window
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.FlightPlanLoad.PropertyChanged -= OnFlightPlanLoadChanged;
             _viewModel.TabWindows.CollectionChanged -= OnTabWindowsChanged;
+            _viewModel.ExitRequested -= OnExitRequested;
         }
         _viewModel = DataContext as MainViewModel;
         if (_viewModel is not null)
@@ -65,8 +66,12 @@ public partial class MainWindow : Window
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.FlightPlanLoad.PropertyChanged += OnFlightPlanLoadChanged;
             _viewModel.TabWindows.CollectionChanged += OnTabWindowsChanged;
+            _viewModel.ExitRequested += OnExitRequested;
         }
     }
+
+    // an update's installer waits for JoinFS to close; closing the main window closes the app, which saves its settings as usual
+    private void OnExitRequested(object? sender, EventArgs e) => Close();
 
     // ---- Tabs in windows of their own ----
 

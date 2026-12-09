@@ -631,6 +631,58 @@ public class ShellTests
     }
 
     [Fact]
+    public void An_installed_copy_offers_restart_and_install_which_starts_the_installer_and_closes_the_app()
+    {
+        Rig rig = new();
+        FakeUpdateChecker updates = (FakeUpdateChecker)rig.Services.Updates;
+        updates.CanInstall = true;
+        int exits = 0;
+        rig.Main.ExitRequested += (_, _) => exits++;
+
+        rig.Main.Poll();
+        UpdateAvailableViewModel card = Assert.IsType<UpdateAvailableViewModel>(rig.Main.Overlay);
+        Assert.True(card.CanInstall);
+        Assert.Contains("26.7.0", card.Message);
+
+        card.RestartAndInstallCommand.Execute(null);
+        Assert.Equal("26.7.0", Assert.Single(updates.Started).Version);
+        Assert.Equal(1, exits);
+        Assert.Null(rig.Main.Overlay);
+    }
+
+    [Fact]
+    public void An_installer_that_cannot_start_leaves_the_app_open_and_says_so()
+    {
+        Rig rig = new();
+        FakeUpdateChecker updates = (FakeUpdateChecker)rig.Services.Updates;
+        updates.CanInstall = true;
+        updates.StartSucceeds = false;
+        int exits = 0;
+        rig.Main.ExitRequested += (_, _) => exits++;
+
+        rig.Main.Poll();
+        UpdateAvailableViewModel card = Assert.IsType<UpdateAvailableViewModel>(rig.Main.Overlay);
+        Assert.False(card.HasError);
+        card.RestartAndInstallCommand.Execute(null);
+
+        Assert.Equal(0, exits);
+        Assert.True(card.HasError);
+        Assert.Same(card, rig.Main.Overlay);
+    }
+
+    [Fact]
+    public void A_copy_that_cannot_install_is_pointed_at_the_release_page()
+    {
+        Rig rig = new();
+        rig.Main.Poll();
+        UpdateAvailableViewModel card = Assert.IsType<UpdateAvailableViewModel>(rig.Main.Overlay);
+        Assert.False(card.CanInstall);
+        Assert.Equal("A newer version of JoinFS is available.", card.Message);
+        card.RestartAndInstallCommand.Execute(null);
+        Assert.Empty(((FakeUpdateChecker)rig.Services.Updates).Started);
+    }
+
+    [Fact]
     public void The_update_reminder_shows_in_the_title_bar_only_while_collapsed()
     {
         Rig rig = new();

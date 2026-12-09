@@ -515,8 +515,14 @@ public interface IXPlanePluginInstaller : IXPlaneInstalls
 
 public interface IUpdateChecker
 {
-    /// <summary>Null when this build is current.</summary>
+    /// <summary>Null when this build is current, or while the installer of a newer one is still downloading.</summary>
     UpdateInfo? CheckForUpdate();
+
+    /// <summary>
+    /// Starts the installer of <paramref name="update"/>, which needs <see cref="UpdateInfo.CanInstall"/>. It waits for JoinFS to
+    /// close, installs, and starts JoinFS again. False when it could not be started; then nothing changed.
+    /// </summary>
+    bool StartInstall(UpdateInfo update);
 }
 
 public interface IAppInfo
