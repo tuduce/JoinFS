@@ -291,12 +291,21 @@ namespace JoinFS
         {
             try
             {
+                // before anything reads Settings: a new install folder starts from the settings of the last one
+                CarryOverSettings();
                 UpgradeSettingsIfRequired();
 
                 // get product name and file version
                 Assembly assembly = Assembly.GetExecutingAssembly();
                 // get name
                 name = assembly.GetName().Name;
+#if !CONSOLE
+                // the installer waits for these to go before it replaces the files
+                foreach (string failed in Install.RunningMarker.Hold(name))
+                {
+                    startupNotes.Add("Could not create the running marker " + failed);
+                }
+#endif
                 // construct three part version number
                 FileVersionInfo info = FileVersionInfo.GetVersionInfo(assembly.Location);
                 version = info.FileMajorPart.ToString() + '.' + info.FileMinorPart.ToString() + '.' + info.FileBuildPart.ToString();
@@ -994,6 +1003,7 @@ namespace JoinFS
 #else
                 MonitorEvent("Starting JoinFS v" + version);
 #endif
+                foreach (string line in startupNotes) MonitorEvent(line);
 
                 // create modules
                 log = new Log(this);
@@ -1189,6 +1199,29 @@ namespace JoinFS
                 MonitorEvent("Startup failed: " + ex);
                 startupError = FileErrorMessage(ex);
                 shutdown = "ERROR - " + startupError;
+            }
+        }
+
+        /// <summary>What happened before the log existed, written to it as soon as it does.</summary>
+        readonly List<string> startupNotes = [];
+
+        /// <summary>See <see cref="Install.SettingsCarryOver"/>.</summary>
+        void CarryOverSettings()
+        {
+            try
+            {
+                string config = System.Configuration.ConfigurationManager.OpenExeConfiguration(System.Configuration.ConfigurationUserLevel.PerUserRoamingAndLocal).FilePath;
+                // the .NET Framework builds (3.2.x) kept theirs under a "JoinFS" company folder
+                string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JoinFS");
+                if (Install.SettingsCarryOver.Run(config, [old]) is { } from)
+                {
+                    startupNotes.Add("Settings carried over from " + from);
+                }
+            }
+            catch (Exception ex)
+            {
+                // the defaults then, as before
+                startupNotes.Add("Could not carry the settings over: " + ex.Message);
             }
         }
 

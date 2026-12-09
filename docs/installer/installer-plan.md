@@ -121,7 +121,11 @@ deviation in the stage's row before committing.
     `/install /quiet /norestart`. This needs elevation, and Windows asks.
   - The runtime URL and version are one define, kept up to date by the release action or a stage-1 script.
 - **Running JoinFS.** `CloseApplications=yes` (Restart Manager) closes every running instance of the variant (up to
-  `MAX_INSTANCES`), and `AppMutex` uses a per-variant mutex that the app creates.
+  `MAX_INSTANCES`). Every instance holds two mutexes (`JoinFS/Install/RunningMarker.cs`, stage 2), so
+  `AppMutex=JoinFS-<variant>.Running,Global\JoinFS-<variant>.Running`. Their descriptor lets every account open them
+  with SYNCHRONIZE, so an elevated Setup running as another account sees them too. Setup checks `AppMutex` as it starts
+  and shows "application is running". In update mode JoinFS starts Setup and then exits, so in `/UPDATE` mode Setup
+  must first wait (`InitializeSetup`, up to about 30 s) for the mutexes to go.
 - **Look.**
   - `WizardStyle=modern windows11`, which is light like the JoinFS content area.
   - `WizardImageFile` is the dark sidebar (`#11161D`) with the moth logo, and `WizardSmallImageFile` the app icon.
@@ -147,8 +151,10 @@ The goal is that a new `_Url_<hash>` folder doesn't mean default settings. Befor
   the 3.2.x P3D build shows).
 - **What it does.** It copies that file into `<current folder>\<its version>\user.config`. The existing
   `UpgradeSettingsIfRequired` then upgrades it as usual.
-- **Where the code goes.** It is a small class with the file system behind an interface, so it can be unit-tested with
-  temporary folders.
+- **Where the code goes.** `JoinFS/Install/SettingsCarryOver.cs`, called first thing in the `Main` constructor, before
+  `UpgradeSettingsIfRequired`. It reads the real path from `ConfigurationManager.OpenExeConfiguration(PerUserRoamingAndLocal)`
+  and logs "Settings carried over from …" after the "Starting" line. Its tests use real temporary folders, so no
+  file-system interface was needed (stage 2).
 
 ### 4.3 In-app updater (app, every variant but CONSOLE)
 
@@ -231,7 +237,7 @@ matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jo
 | # | Status | Notes |
 |---|---|---|
 | 1 | done 2026-12-09 | It retargets 17 projects plus the wixproj to net10.0 and net10.0-windows. `System.Resources.Extensions` and `System.Configuration.ConfigurationManager` move to 10.0.16. Also updated: the Dockerfile (`sdk/runtime:10.0-alpine`), the commented `setup-dotnet` line in build-test.yml, the tester package's runtime check (`10.*`, the download link and the README), and the UI and XRay READMEs. Verified: all 3,187 tests pass (JoinFS 2293, UI 617, XRay 208, Format 69). All 7 release configurations build with the CI architectures, with no new warnings. The FS2024 WiX MSI builds from `net10.0-windows`. UI.Dev, Recording.Tool, XRay, jfs2bench and the benchmarks (`-c CONSOLE`) build. Not a regression: `dotnet build JoinFS.sln -c FS2024-Debug` fails with NETSDK1005 on .NET 8 too, so it isn't used. **Field-tested by the owner on 2026-12-09:** FS2024 (log of 14:18) and the CONSOLE hub on minion both run on .NET 10. **Deviation:** XPLANE was not field-tested on .NET 10 (its newest log is from 2026-11-27). The owner chose to commit, because the variants get tested regularly; the XPLANE run moves to stage 3's "Done when". **Still open:** (a) the Docker image isn't built locally (no Docker here), so the next `docker-publish` run checks it; (b) the self-hosted runner of build-test.yml needs the .NET 10 SDK until stage 4 replaces it. The next release notes must say ".NET 10 Desktop Runtime", and Linux CONSOLE users need the .NET 10 runtime. |
-| 2 | open | |
+| 2 | done 2026-12-09 | `JoinFS/Install/SettingsCarryOver.cs` and `RunningMarker.cs` (not CONSOLE), wired into the `Main` constructor, plus 12 tests in `JoinFS.Tests/Install/`. All 2,305 tests pass. FS2024, FSX x86, XPLANE and both CONSOLE builds compile with no new warnings. A throwaway check confirmed that on .NET 10 `Settings.Upgrade()` takes a `user.config` from a lower-version folder next to the current one. **Deviation:** the file system isn't behind an interface; the tests use real temporary folders (§4.2). The Setup-side items (the `AppMutex` names and the wait in `/UPDATE` mode) are written into §4.1 for stage 3. **Manual test by the owner, 2026-12-09:** an FS2024 build copied to a new folder started with the old settings. Its log says "Settings carried over from …\JoinFS-FS2024_Url_lgvp…\26.8.0.0\user.config", with no running-marker errors. |
 | 3 | open | |
 | 4 | open | |
 | 5 | open | |
