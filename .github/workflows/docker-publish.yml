@@ -4,7 +4,8 @@ on:
   push:
     tags: ['v*']
   # Manual run from main: gh workflow run docker-publish.yml -f version=26.7
-  # Needed because a release created by build-test.yml with GITHUB_TOKEN does not trigger the tag push.
+  # A release created with GITHUB_TOKEN does not trigger the tag push; release.yml starts this run itself for each
+  # stable release.
   workflow_dispatch:
     inputs:
       version:

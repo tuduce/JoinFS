@@ -195,27 +195,39 @@ The goal is that a new `_Url_<hash>` folder doesn't mean default settings. Befor
 
 ### 4.4 Release workflow (GitHub-hosted)
 
-`release.yml` replaces `build-test.yml`. It has a `workflow_dispatch` input `VERSION`, and it checks that the input
-matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jobs:
+`release.yml` replaces `build-test.yml`. It has three `workflow_dispatch` inputs:
+
+- `version`. A `check` job makes sure it matches `^\d+\.\d+(\.\d+)?$` and that tag `v<version>` doesn't exist yet. The
+  input reaches the scripts only through the environment.
+- `prerelease`. The release is marked as a pre-release, so `releases/latest`, and with it the updater, skips it (D8).
+  `version.txt` and Docker are left alone.
+- `dry_run`. Tests and builds only, with the packages kept as workflow artifacts for 7 days; no tag, no release.
+
+The jobs (`test` and `build` run side by side):
 
 1. **`test`** (`windows-latest`) runs the four test projects: JoinFS.Tests with `-c FS2024-Debug -p:Platform=x64`, as
    CI does.
 2. **`build`** (`windows-latest`, matrix of 7: the five variants, plus CONSOLE x64 and CONSOLE ARM64):
-   - It publishes the app with `-p:Version=<VERSION> -p:FileVersion=<VERSION>`, so the version is stamped from the input
-     and nothing is hard-coded.
+   - It installs Inno Setup 6.7.3, checked against its pinned SHA-256 (the same as winget's manifest), and points
+     `package.ps1` at it through `ISCC`.
+   - `package.ps1 -Version` builds with the version stamped in (file, assembly, product), signs the app's own
+     `JoinFS*.exe`/`.dll` (placeholder), and runs `ISCC`, which signs the setup and the uninstaller through the Sign Tool
+     `joinfs`, or zips CONSOLE.
    - It verifies the architecture with the existing step.
-   - It runs the signing placeholder for the app exes (see the signing step below).
-   - It installs a pinned Inno Setup 6.6.x and runs `ISCC` (CONSOLE: zip).
-   - It signs the setup and the uninstaller through Inno's `SignTool` (placeholder).
    - It uploads the artifact.
 3. **`release`** (`ubuntu-latest`, `contents: write`):
    - It downloads the artifacts and writes `SHA256SUMS.txt`.
    - It creates tag `v<VERSION>` **on the commit that was built** (`github.sha`) and publishes the release with the
      setups, zips and checksums, and the notes from `Readmes/Release-<VERSION>.md` (or the default text).
-   - It commits `JoinFS/util/version.txt = <VERSION>` to `main` (D11).
+   - For a stable release it starts `docker-publish.yml`. A release made with `GITHUB_TOKEN` doesn't fire its tag
+     trigger, but `GITHUB_TOKEN` may start a `workflow_dispatch`.
+   - It commits `JoinFS/util/version.txt = <VERSION>` to the default branch (D11). `main`'s ruleset requires a pull
+     request and only admins bypass it, so when the push is refused it opens a pull request with the change instead.
 
 **Signing placeholder.**
-- `JoinFS/util/sign.ps1 -Files ...` does nothing and logs "signing skipped" unless the `CERTUM_*` secrets are set.
+- `JoinFS/util/sign.ps1 <files>` does nothing and logs "Signing skipped" unless the secret `CERTUM_CERT_SHA1` is set.
+  Set before stage 6 has filled it in, it fails the build on purpose. Inno checks that a file it handed to the Sign
+  Tool comes back signed, so stage 6's signer must really sign.
 - Stage 6 fills it in. Certum's cloud signing normally logs in with a one-time code from a phone app, so running it
   unattended on a hosted runner is the open risk of that stage. Check Certum's current CI options then.
 
@@ -252,7 +264,7 @@ matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jo
 | 1 | done 2026-12-09 | It retargets 17 projects plus the wixproj to net10.0 and net10.0-windows. `System.Resources.Extensions` and `System.Configuration.ConfigurationManager` move to 10.0.16. Also updated: the Dockerfile (`sdk/runtime:10.0-alpine`), the commented `setup-dotnet` line in build-test.yml, the tester package's runtime check (`10.*`, the download link and the README), and the UI and XRay READMEs. Verified: all 3,187 tests pass (JoinFS 2293, UI 617, XRay 208, Format 69). All 7 release configurations build with the CI architectures, with no new warnings. The FS2024 WiX MSI builds from `net10.0-windows`. UI.Dev, Recording.Tool, XRay, jfs2bench and the benchmarks (`-c CONSOLE`) build. Not a regression: `dotnet build JoinFS.sln -c FS2024-Debug` fails with NETSDK1005 on .NET 8 too, so it isn't used. **Field-tested by the owner on 2026-12-09:** FS2024 (log of 14:18) and the CONSOLE hub on minion both run on .NET 10. **Deviation:** XPLANE was not field-tested on .NET 10 (its newest log is from 2026-11-27). The owner chose to commit, because the variants get tested regularly; the XPLANE run moves to stage 3's "Done when". **Still open:** (a) the Docker image isn't built locally (no Docker here), so the next `docker-publish` run checks it; (b) the self-hosted runner of build-test.yml needs the .NET 10 SDK until stage 4 replaces it. The next release notes must say ".NET 10 Desktop Runtime", and Linux CONSOLE users need the .NET 10 runtime. |
 | 2 | done 2026-12-09 | `JoinFS/Install/SettingsCarryOver.cs` and `RunningMarker.cs` (not CONSOLE), wired into the `Main` constructor, plus 12 tests in `JoinFS.Tests/Install/`. All 2,305 tests pass. FS2024, FSX x86, XPLANE and both CONSOLE builds compile with no new warnings. A throwaway check confirmed that on .NET 10 `Settings.Upgrade()` takes a `user.config` from a lower-version folder next to the current one. **Deviation:** the file system isn't behind an interface; the tests use real temporary folders (§4.2). The Setup-side items (the `AppMutex` names and the wait in `/UPDATE` mode) are written into §4.1 for stage 3. **Manual test by the owner, 2026-12-09:** an FS2024 build copied to a new folder started with the old settings. Its log says "Settings carried over from …\JoinFS-FS2024_Url_lgvp…\26.8.0.0\user.config", with no running-marker errors. |
 | 3 | done 2026-12-09 | `JoinFS/Installer/JoinFS.iss`, `variants.iss`, `agreements.iss`, `images/` (and `make-images.ps1`), `JoinFS/util/package.ps1`; `buildAll.ps1`, `JoinFS.sln`, CLAUDE.md "Build" updated; the WiX files removed. **Checked here:** every variant compiles, FSX also with `/DAgreementsDemo`. `package.ps1` built FSX with version 26.9 stamped in (file 26.9, assembly 26.9.0.0) and the CONSOLE x64 zip. A silent "just me" FSX install went into a scratch folder: 100 files, the HKCU uninstall entry, the license hash, the runtime found. The silent uninstall removed it and kept `%LOCALAPPDATA%\JoinFS-FSX`. A throwaway probe ran the old-MSI detection on this PC and found the 26.8 FS2024/FS2020 and 26.6 XPLANE WiX installs (per-machine) and the 3.2.28 P3D (per-user), exactly as Windows Installer lists them. Nothing was installed over them. **Deviations:** (a) Inno Setup 6.7.3 (current on winget), not 6.6. (b) One `variants.iss` with a branch per variant, not a file each. (c) `agreements.json` moved to the data-collection row; the agreement files do ship. (d) A rerun keeps the installed scope (`UsePreviousPrivileges`); switching scope takes `/ALLUSERS` or `/CURRENTUSER`, so the manual "scope switch" test uses the command line. (e) Added: waiting for running copies (WMI, since old versions hold no mutex); success judged by the state left behind; Microsoft's evergreen runtime link instead of a version define; Linux and macOS natives excluded; English only. (f) Pulled forward from stage 4: `build-test.yml` packages through `package.ps1` (the wixproj is gone), and now stamps the VERSION input. Its self-hosted runner needs Inno Setup 6.7+. The `Installer\bin` outputs are `JoinFS-<variant>-Setup-<version>.exe`, uploaded as `*.exe`. **Manual test:** the owner reported the clean-VM test of row 3 all good on 2026-12-09. That covers the fresh installs in both scopes, installs over WiX 26.8 and 3.2.x, the scope switch, uninstall with and without the data, XPLANE on .NET 10 (from stage 1), and the wizard's look. |
-| 4 | open | |
+| 4 | done (2026-12-09) | The code: `.github/workflows/release.yml` and `JoinFS/util/sign.ps1`; `package.ps1` signs and prefers `$env:ISCC`; `JoinFS.iss` takes the Sign Tool when defined; `build-test.yml` removed. Its mentions were updated in `docker-publish.yml` and the Benchmarks csproj (the network decision record keeps its dated finding). **Checked here:** the workflow parses, with 4 jobs, a matrix of 7, and every expression on a known context. `actionlint` couldn't be run (permission denied for a downloaded binary). With signing off, `package.ps1` says "Signing skipped" for the 8 JoinFS files and writes the setup. With `CERTUM_CERT_SHA1` set, it stops with the stage-6 message. Inno called the Sign Tool with the uninstaller's path, quoted correctly, then refused it as unsigned (its signcheck). The Inno 6.7.3 hash matches winget's manifest. **Deviations:** (a) Added the `prerelease` and `dry_run` inputs. The plan's "-rc version" test becomes a `prerelease` run with a throwaway number, because a version must stay numeric (assembly versions). (b) Added: the Docker build is started for stable releases. (c) Added: `version.txt` falls back to a pull request, since `main`'s ruleset refuses the bot's push; to push directly, add GitHub Actions to the ruleset's bypass list. (d) The secret is named `CERTUM_CERT_SHA1`, not `CERTUM_*`. **Runs in the throwaway repository `tuduce/JoinFS-release-test` (public, this branch as its `main`), 2026-12-09.** (1) `dry_run` with 0.0.1: check, the tests and the 7 builds green, `release` skipped, 7 artifacts (about 19.5 MB per setup, 2.3 MB per zip). (2) Stable 0.0.1: tag `v0.0.1` on the built commit, the release marked latest with 5 setups, 2 zips and `SHA256SUMS.txt` (a downloaded setup verifies against it), `version.txt` pushed by the bot, and Docker Publish started on `refs/tags/v0.0.1` (it failed only at the Docker Hub login, which has no secrets there). (3) Stable 0.0.2 with `tuduce/JoinFS`'s ruleset and Actions settings copied: the push was refused (GH013), and pull request #1 "version.txt: 0.0.2" was opened by github-actions. The owner installed `JoinFS-FS2024-Setup-0.0.1.exe` from the test release on a clean VM, and it works. The test repository is deleted by the owner afterwards. **For the real repository:** `main`'s ruleset refuses the bot, so each release opens a `version.txt` pull request to merge, unless GitHub Actions is added to the ruleset's bypass list. |
 | 5 | open | |
 | 6 | blocked | Certum certificate pending verification |
 

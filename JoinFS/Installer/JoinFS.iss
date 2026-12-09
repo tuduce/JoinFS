@@ -54,6 +54,11 @@ SetupMutex={#AppName}.Setup
 CloseApplications=yes
 RestartApplications=no
 SetupIconFile=..\Resources\App.ico
+#ifdef SignTool
+; package.ps1 defines it when signing is on (JoinFS\util\sign.ps1): the setup and its uninstaller get signed
+SignTool={#SignTool}
+SignedUninstaller=yes
+#endif
 UninstallDisplayIcon={app}\{#ExeName}
 OutputDir={#OutputDir}
 OutputBaseFilename={#AppName}-Setup-{#AppVersion}

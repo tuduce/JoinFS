@@ -47,6 +47,10 @@ if ($LASTEXITCODE) { throw "dotnet build failed ($LASTEXITCODE)" }
 $framework = if ($Configuration -eq 'CONSOLE') { 'net10.0' } else { 'net10.0-windows' }
 $built = Join-Path $repo "JoinFS\bin\$Configuration\$framework"
 
+# the app's own files; the libraries it uses come signed by their publishers, or not at all
+$sign = Join-Path $PSScriptRoot 'sign.ps1'
+& $sign @(Get-ChildItem $built -File | Where-Object { $_.Name -like 'JoinFS*' -and $_.Extension -in '.exe', '.dll' } | ForEach-Object FullName)
+
 if ($Configuration -eq 'CONSOLE') {
     $zip = Join-Path $OutputDir "JoinFS-CONSOLE-$Arch-$Version.zip"
     Compress-Archive -Path (Join-Path $built '*') -DestinationPath $zip -Force
@@ -54,13 +58,17 @@ if ($Configuration -eq 'CONSOLE') {
     return
 }
 
-$iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+# $env:ISCC first: the release workflow installs the pinned version there
+$iscc = if ($env:ISCC -and (Test-Path $env:ISCC)) { $env:ISCC } else { (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
 if (-not $iscc) {
     $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $iscc) { throw 'Inno Setup 6.7 or later is needed (winget install JRSoftware.InnoSetup)' }
 
-& $iscc /Q "/DVariant=$Configuration" "/DAppVersion=$Version" "/DSourceDir=$built" "/DOutputDir=$OutputDir" (Join-Path $repo 'JoinFS\Installer\JoinFS.iss')
+$defines = "/DVariant=$Configuration", "/DAppVersion=$Version", "/DSourceDir=$built", "/DOutputDir=$OutputDir"
+# the setup and its uninstaller, through Inno's Sign Tool (JoinFS.iss); it passes the file, quoted, as $f
+if (& $sign -Enabled) { $defines += '/DSignTool=joinfs', "/Sjoinfs=powershell.exe -NoProfile -ExecutionPolicy Bypass -File `$q$sign`$q `$f" }
+& $iscc /Q @defines (Join-Path $repo 'JoinFS\Installer\JoinFS.iss')
 if ($LASTEXITCODE) { throw "ISCC failed ($LASTEXITCODE)" }
 Write-Host "Wrote $(Join-Path $OutputDir "JoinFS-$Configuration-Setup-$Version.exe")"
