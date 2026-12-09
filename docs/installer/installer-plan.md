@@ -79,13 +79,15 @@ deviation in the stage's row before committing.
 ### 4.1 Installer (Inno Setup)
 
 - **One script for every variant.** `JoinFS/Installer/JoinFS.iss` is compiled with `ISCC /DVariant=FS2024
-  /DAppVersion=26.9 /DArch=x64 /DSourceDir=...`, and an include file per variant holds its AppId, x86/x64 and old
-  UpgradeCodes. **The AppIds are new GUIDs, one per variant, fixed forever**: Inno upgrades in place by AppId.
+  /DAppVersion=26.9 /DSourceDir=... /DOutputDir=...` (Inno Setup 6.7 or later). `variants.iss` holds each variant's AppId,
+  x86/x64 and old UpgradeCodes, one branch per variant. **The AppIds are new GUIDs, one per variant, fixed forever**: Inno upgrades in place by AppId.
 - **Scope.** `PrivilegesRequired=lowest` and `PrivilegesRequiredOverridesAllowed=dialog commandline`:
   - Setup asks "Install for me only / for all users".
   - `{autopf}` then resolves to the per-user or per-machine folder (D9), and the uninstall entry goes to HKCU or HKLM
     to match.
-  - On a later run, `UsePreviousPrivileges` reuses the previous scope.
+  - On a later run, `UsePreviousPrivileges` reuses the scope it finds and doesn't ask, so a rerun can't switch scope by
+    accident. Switching takes `/CURRENTUSER` or `/ALLUSERS` (or an uninstall first); the copy in the other scope is
+    then removed.
   - `/CURRENTUSER` and `/ALLUSERS` pick the scope from the command line (used by the updater).
 - **Pages.**
   - **Welcome.**
@@ -101,12 +103,17 @@ deviation in the stage's row before committing.
     optional. Each one becomes a page with an accept checkbox.
   - Acceptance is recorded **per user** in `HKCU\Software\JoinFS\Agreements\<id> = <version>`. The license's own
     acceptance (D6) is recorded the same way.
-  - The agreement files also ship to `{app}\agreements\` with an `agreements.json`. The app reads them, because on an
-    "everyone" install only the installing user saw the pages: the app must show any agreement a user has not
-    accepted at that version.
+  - The agreement files also ship to `{app}\agreements\` (the license as `license.rtf`). The app will read them, because
+    on an "everyone" install only the installing user saw the pages: it must show any agreement a user has not accepted
+    at that version. The list the app reads (`agreements.json`) comes with that reader, in the data-collection stage.
+  - The license is recorded as the SHA-256 of its text (value `License`), so a changed text is noticed without a
+    version to bump.
   - The data-collection stage (§6, later) adds one entry and the app's card. Whether that consent is optional and how it
     is revoked are decided in that stage.
-- **Removing old installs** (`PrepareToInstall` in `[Code]`):
+- **Removing old installs** (`PrepareToInstall` in `[Code]`). First it waits for every running `JoinFS-<variant>.exe`
+  (Retry/Cancel). Copies older than 26.9 don't hold the AppMutex, so it looks for the process itself (WMI). Each step
+  is judged by the state it leaves (product gone, uninstall key gone, runtime present), because an elevated run gives
+  no exit code back:
   1. **Old MSIs.** For each UpgradeCode of this variant (§2), call `MsiEnumRelatedProducts` (msi.dll, from Pascal
      Script). For each product found, run `msiexec /x {ProductCode} /passive`. `/passive` rather than `/qn` lets
      Windows Installer show its own UAC prompt when the old product is per-machine and Setup runs per-user.
@@ -119,7 +126,9 @@ deviation in the stage's row before committing.
   - Check for `Microsoft.WindowsDesktop.App 10.*` in the right architecture: x86 for FSX/P3D, x64 otherwise.
   - If it is missing, download Microsoft's Desktop Runtime installer (Inno 6.6's download page) and run it with
     `/install /quiet /norestart`. This needs elevation, and Windows asks.
-  - The runtime URL and version are one define, kept up to date by the release action or a stage-1 script.
+  - The download is Microsoft's evergreen link (`https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-<arch>.exe`),
+    always the newest 10.0 patch, so there is no version to keep up to date. A silent Setup never sees the Ready page,
+    so it downloads in `PrepareToInstall` instead.
 - **Running JoinFS.** `CloseApplications=yes` (Restart Manager) closes every running instance of the variant (up to
   `MAX_INSTANCES`). Every instance holds two mutexes (`JoinFS/Install/RunningMarker.cs`, stage 2), so
   `AppMutex=JoinFS-<variant>.Running,Global\JoinFS-<variant>.Running`. Their descriptor lets every account open them
@@ -138,7 +147,11 @@ deviation in the stage's row before committing.
     Progress.
   - At the end it starts JoinFS again with the arguments the updater passed in `/RESTARTARGS="..."`, using
     `runasoriginaluser`, so an elevated per-machine update doesn't start JoinFS elevated.
-- **CONSOLE.** A packaging script (`JoinFS/util/package.ps1`, shared with the workflow) zips the published folder. The
+- **Files.** The build's output folder, except the native libraries Avalonia carries for Linux and macOS
+  (`runtimes\linux*`, `runtimes\osx*`), which Windows never loads. That brings FSX's setup down to 20 MB.
+- **Language.** English only, like the WiX installer. JoinFS's own languages are an open item.
+- **CONSOLE.** A packaging script (`JoinFS/util/package.ps1`, shared with the workflow) builds a variant, stamping the
+  version when given one, then zips CONSOLE as `JoinFS-CONSOLE-<arch>-<version>.zip` or runs ISCC for the others. The
   wixproj is gone.
 
 ### 4.2 Settings across folders (app)
@@ -230,7 +243,7 @@ matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jo
 | 4 | Release workflow | §4.4 with the signing placeholder. `build-test.yml` removed. | A dry run on a fork or a `-rc` version creates tag, release, checksums and the `version.txt` commit; the assets install |
 | 5 | In-app updater | §4.3 plus the installer's update mode (§4.1). The UI card in `JoinFS.UI` with its tests (fake services). | Release N installed, release N+1 published (test repo or pre-release override for testing), "Restart and install" updates in both scopes and restarts JoinFS with its arguments; license-changed path shows only the license |
 | 6 | Certum signing | Fill `sign.ps1` and the Inno `SignTool`; switch on the Authenticode check in the updater. | Waiting for the certificate; signed release verified on a clean PC (no SmartScreen block, publisher shown) |
-| later | Data-collection agreement | One entry in `agreements.iss`, the app's consent card and setting, and what is collected. | Its own plan |
+| later | Data-collection agreement | One entry in `agreements.iss`, the app's consent card and setting, and what is collected. The app's reader of `{app}\agreements\` and the `agreements.json` it reads (moved from stage 3). | Its own plan |
 
 ### 6.1 Status
 
@@ -238,7 +251,7 @@ matches `^\d+\.\d+(\.\d+)?$` and that tag `v<VERSION>` doesn't exist yet. The jo
 |---|---|---|
 | 1 | done 2026-12-09 | It retargets 17 projects plus the wixproj to net10.0 and net10.0-windows. `System.Resources.Extensions` and `System.Configuration.ConfigurationManager` move to 10.0.16. Also updated: the Dockerfile (`sdk/runtime:10.0-alpine`), the commented `setup-dotnet` line in build-test.yml, the tester package's runtime check (`10.*`, the download link and the README), and the UI and XRay READMEs. Verified: all 3,187 tests pass (JoinFS 2293, UI 617, XRay 208, Format 69). All 7 release configurations build with the CI architectures, with no new warnings. The FS2024 WiX MSI builds from `net10.0-windows`. UI.Dev, Recording.Tool, XRay, jfs2bench and the benchmarks (`-c CONSOLE`) build. Not a regression: `dotnet build JoinFS.sln -c FS2024-Debug` fails with NETSDK1005 on .NET 8 too, so it isn't used. **Field-tested by the owner on 2026-12-09:** FS2024 (log of 14:18) and the CONSOLE hub on minion both run on .NET 10. **Deviation:** XPLANE was not field-tested on .NET 10 (its newest log is from 2026-11-27). The owner chose to commit, because the variants get tested regularly; the XPLANE run moves to stage 3's "Done when". **Still open:** (a) the Docker image isn't built locally (no Docker here), so the next `docker-publish` run checks it; (b) the self-hosted runner of build-test.yml needs the .NET 10 SDK until stage 4 replaces it. The next release notes must say ".NET 10 Desktop Runtime", and Linux CONSOLE users need the .NET 10 runtime. |
 | 2 | done 2026-12-09 | `JoinFS/Install/SettingsCarryOver.cs` and `RunningMarker.cs` (not CONSOLE), wired into the `Main` constructor, plus 12 tests in `JoinFS.Tests/Install/`. All 2,305 tests pass. FS2024, FSX x86, XPLANE and both CONSOLE builds compile with no new warnings. A throwaway check confirmed that on .NET 10 `Settings.Upgrade()` takes a `user.config` from a lower-version folder next to the current one. **Deviation:** the file system isn't behind an interface; the tests use real temporary folders (§4.2). The Setup-side items (the `AppMutex` names and the wait in `/UPDATE` mode) are written into §4.1 for stage 3. **Manual test by the owner, 2026-12-09:** an FS2024 build copied to a new folder started with the old settings. Its log says "Settings carried over from …\JoinFS-FS2024_Url_lgvp…\26.8.0.0\user.config", with no running-marker errors. |
-| 3 | open | |
+| 3 | done 2026-12-09 | `JoinFS/Installer/JoinFS.iss`, `variants.iss`, `agreements.iss`, `images/` (and `make-images.ps1`), `JoinFS/util/package.ps1`; `buildAll.ps1`, `JoinFS.sln`, CLAUDE.md "Build" updated; the WiX files removed. **Checked here:** every variant compiles, FSX also with `/DAgreementsDemo`. `package.ps1` built FSX with version 26.9 stamped in (file 26.9, assembly 26.9.0.0) and the CONSOLE x64 zip. A silent "just me" FSX install went into a scratch folder: 100 files, the HKCU uninstall entry, the license hash, the runtime found. The silent uninstall removed it and kept `%LOCALAPPDATA%\JoinFS-FSX`. A throwaway probe ran the old-MSI detection on this PC and found the 26.8 FS2024/FS2020 and 26.6 XPLANE WiX installs (per-machine) and the 3.2.28 P3D (per-user), exactly as Windows Installer lists them. Nothing was installed over them. **Deviations:** (a) Inno Setup 6.7.3 (current on winget), not 6.6. (b) One `variants.iss` with a branch per variant, not a file each. (c) `agreements.json` moved to the data-collection row; the agreement files do ship. (d) A rerun keeps the installed scope (`UsePreviousPrivileges`); switching scope takes `/ALLUSERS` or `/CURRENTUSER`, so the manual "scope switch" test uses the command line. (e) Added: waiting for running copies (WMI, since old versions hold no mutex); success judged by the state left behind; Microsoft's evergreen runtime link instead of a version define; Linux and macOS natives excluded; English only. (f) Pulled forward from stage 4: `build-test.yml` packages through `package.ps1` (the wixproj is gone), and now stamps the VERSION input. Its self-hosted runner needs Inno Setup 6.7+. The `Installer\bin` outputs are `JoinFS-<variant>-Setup-<version>.exe`, uploaded as `*.exe`. **Manual test:** the owner reported the clean-VM test of row 3 all good on 2026-12-09. That covers the fresh installs in both scopes, installs over WiX 26.8 and 3.2.x, the scope switch, uninstall with and without the data, XPLANE on .NET 10 (from stage 1), and the wizard's look. |
 | 4 | open | |
 | 5 | open | |
 | 6 | blocked | Certum certificate pending verification |

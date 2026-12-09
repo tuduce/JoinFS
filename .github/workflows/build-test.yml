@@ -61,8 +61,6 @@ jobs:
 #        with:
 #          dotnet-version: 10.0.x
           
-#      - name: Install WiX Toolset
-#        run: dotnet tool install --global wix --version 6.0.2
       
 #      - name: Setup MSBuild.exe
 #        uses: microsoft/setup-msbuild@v2
@@ -82,15 +80,11 @@ jobs:
       - name: Restore NuGet packages
         run: dotnet restore ${env:Solution_Name} /p:Configuration=${{ matrix.configuration }}
 
-      - name: Build App Variants
-        run: dotnet build ${env:App_Project} -c ${{ matrix.configuration }} /p:PlatformTarget=${{ matrix.arch }}
-
-      - name: Build Installers
-        run: |
-          cd JoinFS\Installer\
-          # The wixproj rebuilds the app through its ProjectReference. Without PlatformTarget here the
-          # csproj default applies (ARM64 for CONSOLE) and overwrites the build above.
-          dotnet build JoinFS.wixproj -c ${{ matrix.configuration }} /p:Platform=${{ matrix.arch }} /p:PlatformTarget=${{ matrix.arch }}
+      # builds the variant with the version stamped in, then the installer (Inno Setup 6.7+ on the runner) or the
+      # CONSOLE zip, named JoinFS-<variant>-Setup-<version>.exe or JoinFS-CONSOLE-<arch>-<version>.zip
+      - name: Build and package
+        shell: pwsh
+        run: JoinFS\util\package.ps1 -Configuration ${{ matrix.configuration }} -Arch ${{ matrix.arch }} -Version ${env:VERSION}
 
       - name: Verify packaged architecture
         shell: pwsh
@@ -103,21 +97,13 @@ jobs:
           Write-Host ("{0}: machine=0x{1:X}, expected 0x{2:X} for ${{ matrix.arch }}" -f $dll.FullName, $machine, $expected)
           if ($machine -ne $expected) { throw "Architecture mismatch: built binary is not ${{ matrix.arch }}" }
 
-      - name: Rename Output Files
-        shell: pwsh
-        run: |
-          Get-ChildItem -Path "JoinFS\Installer\bin\" -Include *.msi, *.zip -Recurse | ForEach-Object {
-            $newName = "JoinFS-${{ matrix.configuration }}-${{ matrix.arch }}-${env:VERSION}" + $_.Extension
-            Rename-Item -Path $_.FullName -NewName $newName
-          }
-          
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: JoinFS-${{ matrix.configuration }}-${{ matrix.arch }}
           path: |
-            JoinFS\Installer\bin\**\*.msi
-            JoinFS\Installer\bin\**\*.zip
+            JoinFS\Installer\bin\*.exe
+            JoinFS\Installer\bin\*.zip
           retention-days: 2
 
   create-release:
@@ -171,7 +157,7 @@ jobs:
         draft: false
         prerelease: false
         files: |
-          artifacts/**/*.msi
+          artifacts/**/*.exe
           artifacts/**/*.zip
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

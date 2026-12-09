@@ -7,10 +7,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "JoinFS", "JoinFS\JoinFS.csp
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Installers", "Installers", "{84FCEB74-B8B7-4AA4-A4C5-38CF13AEDC2D}"
 	ProjectSection(SolutionItems) = preProject
-		JoinFS\Installer\GenerateHarvestFile.ps1 = JoinFS\Installer\GenerateHarvestFile.ps1
-		JoinFS\Installer\Harvest.wxi = JoinFS\Installer\Harvest.wxi
-		JoinFS\Installer\JoinFS.wixproj = JoinFS\Installer\JoinFS.wixproj
-		JoinFS\Installer\Product.wxs = JoinFS\Installer\Product.wxs
+		JoinFS\Installer\agreements.iss = JoinFS\Installer\agreements.iss
+		JoinFS\Installer\JoinFS.iss = JoinFS\Installer\JoinFS.iss
+		JoinFS\Installer\variants.iss = JoinFS\Installer\variants.iss
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Utils", "Utils", "{E6679DD8-EA8B-4D28-BAEF-439AA331D0BB}"
@@ -20,6 +19,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Utils", "Utils", "{E6679DD8
 		JoinFS\util\buildAll.ps1 = JoinFS\util\buildAll.ps1
 		JoinFS\util\generate-dev-certificate.ps1 = JoinFS\util\generate-dev-certificate.ps1
 		JoinFS\util\model2type.txt = JoinFS\util\model2type.txt
+		JoinFS\util\package.ps1 = JoinFS\util\package.ps1
 		JoinFS\util\seedhubs.txt = JoinFS\util\seedhubs.txt
 		JoinFS\util\version.txt = JoinFS\util\version.txt
 	EndProjectSection
