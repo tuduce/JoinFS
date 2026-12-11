@@ -1,4 +1,6 @@
 # Builds, tests and publishes a JoinFS release on GitHub's own runners (docs/installer/installer-plan.md §4.4).
+# The variants build in parallel; one job then signs everything with the Certum certificate (one SimplySign login, as
+# Certum allows one session) and packages it. Signing is on when the code-signing environment has its secrets.
 # Started by hand with the version: it tags the commit it built as v<version>, publishes the installers, the CONSOLE
 # zips and SHA256SUMS.txt (the in-app updater checks downloads against it), and sets JoinFS/util/version.txt on the
 # default branch, which releases up to 26.8 read to learn about a new version.
@@ -82,16 +84,55 @@ jobs:
           - { configuration: CONSOLE, arch: x64 }
           - { configuration: CONSOLE, arch: ARM64 }
     env:
-      # signing is off until this secret exists (JoinFS/util/sign.ps1, plan stage 6)
-      CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+      BUILT: JoinFS/bin/${{ matrix.configuration }}/${{ matrix.configuration == 'CONSOLE' && 'net10.0' || 'net10.0-windows' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Build
+        shell: pwsh
+        run: JoinFS\util\package.ps1 -Configuration ${{ matrix.configuration }} -Arch ${{ matrix.arch }} -Version $env:VERSION -BuildOnly
+
+      - name: Verify the architecture
+        shell: pwsh
+        run: |
+          $expected = switch ('${{ matrix.arch }}') { 'x64' { 0x8664 } 'x86' { 0x14C } 'ARM64' { 0xAA64 } }
+          $dll = Get-ChildItem $env:BUILT -Filter 'JoinFS-${{ matrix.configuration }}.dll' | Select-Object -First 1
+          if (-not $dll) { throw 'JoinFS-${{ matrix.configuration }}.dll not found' }
+          $bytes = [IO.File]::ReadAllBytes($dll.FullName)
+          $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+          Write-Host ('{0}: machine=0x{1:X}, expected 0x{2:X}' -f $dll.FullName, $machine, $expected)
+          if ($machine -ne $expected) { throw 'The build is not ${{ matrix.arch }}' }
+
+      # the build output, unsigned, for the package job; the artifact's name says what it is
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.configuration }}-${{ matrix.arch }}
+          path: ${{ env.BUILT }}
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # the Certum secrets live in this environment: protect it (allowed branches, a required reviewer), see
+    # docs/installer/code-signing.md
+    environment: code-signing
+    env:
+      # signing is on when this secret exists (JoinFS/util/sign.ps1)
+      CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-*
+          path: builds
+
       - name: Install Inno Setup
-        if: matrix.configuration != 'CONSOLE'
         shell: pwsh
         run: |
           $exe = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION.exe"
@@ -104,24 +145,46 @@ jobs:
           # package.ps1 takes this one over any other Inno Setup on the runner
           "ISCC=$iscc" >> $env:GITHUB_ENV
 
-      - name: Build and package
+      # after everything that downloads or installs, so the session is short; the secrets reach only this step
+      - name: Log in to Certum SimplySign
+        if: env.CERTUM_CERT_SHA1 != ''
         shell: pwsh
-        run: JoinFS\util\package.ps1 -Configuration ${{ matrix.configuration }} -Arch ${{ matrix.arch }} -Version $env:VERSION
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTPAUTH: ${{ secrets.CERTUM_OTPAUTH }}
+        run: |
+          JoinFS\util\certum.ps1 -Install
+          JoinFS\util\certum.ps1 -Login
 
-      - name: Verify the architecture
+      - name: Sign and package
         shell: pwsh
         run: |
-          $expected = switch ('${{ matrix.arch }}') { 'x64' { 0x8664 } 'x86' { 0x14C } 'ARM64' { 0xAA64 } }
-          $dll = Get-ChildItem 'JoinFS\bin\${{ matrix.configuration }}' -Recurse -Filter 'JoinFS-${{ matrix.configuration }}.dll' | Select-Object -First 1
-          if (-not $dll) { throw 'JoinFS-${{ matrix.configuration }}.dll not found' }
-          $bytes = [IO.File]::ReadAllBytes($dll.FullName)
-          $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
-          Write-Host ('{0}: machine=0x{1:X}, expected 0x{2:X}' -f $dll.FullName, $machine, $expected)
-          if ($machine -ne $expected) { throw 'The build is not ${{ matrix.arch }}' }
+          $builds = Get-ChildItem builds -Directory -Filter 'build-*'
+          if ($builds.Count -ne 7) { throw "Expected 7 builds, found $($builds.Count)" }
+          foreach ($b in $builds) {
+            $configuration, $arch = $b.Name.Substring('build-'.Length) -split '-'
+            JoinFS\util\package.ps1 -Configuration $configuration -Arch $arch -Version $env:VERSION -From $b.FullName
+          }
+
+      - name: Verify the signatures
+        if: env.CERTUM_CERT_SHA1 != ''
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem JoinFS/Installer/bin -Filter *.exe) + @(Get-ChildItem builds -Recurse -File |
+            Where-Object { ($_.Name -like 'JoinFS*' -and $_.Extension -in '.exe', '.dll') -or $_.Name -eq 'win.xpl' })
+          $bad = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($bad) { throw "Not validly signed: $($bad.FullName -join ', ')" }
+          $signer = (Get-AuthenticodeSignature $files[0].FullName).SignerCertificate
+          Write-Host "$($files.Count) files signed by $($signer.Subject), certificate $($signer.Thumbprint)"
+
+      - name: Log out of Certum SimplySign
+        if: always()
+        shell: pwsh
+        run: JoinFS\util\certum.ps1 -Logout
 
       - uses: actions/upload-artifact@v7
         with:
-          name: JoinFS-${{ matrix.configuration }}-${{ matrix.arch }}
+          name: packages
           path: |
             JoinFS/Installer/bin/*.exe
             JoinFS/Installer/bin/*.zip
@@ -129,7 +192,7 @@ jobs:
           retention-days: ${{ inputs.dry_run && 7 || 2 }}
 
   release:
-    needs: [test, build]
+    needs: [test, package]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
@@ -147,8 +210,8 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          name: packages
           path: artifacts
-          merge-multiple: true
 
       - name: Checksums
         working-directory: artifacts

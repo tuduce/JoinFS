@@ -6,6 +6,12 @@ Builds one variant of JoinFS and packages it: an installer for the simulator var
 .EXAMPLE
 JoinFS\util\package.ps1 -Configuration FS2024
 JoinFS\util\package.ps1 -Configuration CONSOLE -Arch x64 -Version 26.9
+JoinFS\util\package.ps1 -Configuration FSX -Version 26.9 -BuildOnly
+JoinFS\util\package.ps1 -Configuration FSX -Version 26.9 -From builds\FSX-x86
+
+.DESCRIPTION
+Three steps: build, sign the app's own files (sign.ps1), package. The release workflow splits them: its build jobs run
+with -BuildOnly, then one job signs and packages every build with -From, so Certum's cloud signing logs in once.
 
 .PARAMETER Version
 Stamped into the build (file, assembly and product version) and the file names. Without it, the version in
@@ -14,12 +20,20 @@ JoinFS.csproj is used and nothing is stamped.
 .PARAMETER Arch
 CONSOLE only, x64 or ARM64 (default ARM64, as JoinFS.csproj). The other variants have theirs: FSX and P3D are x86,
 the rest x64.
+
+.PARAMETER BuildOnly
+Build, then stop: nothing signed or packaged.
+
+.PARAMETER From
+Don't build: sign and package the build output in this folder (the one a -BuildOnly run wrote, copied).
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('FS2024', 'FS2020', 'FSX', 'P3D', 'XPLANE', 'CONSOLE')][string]$Configuration,
     [ValidatePattern('^\d+\.\d+(\.\d+)?$')][string]$Version,
     [ValidateSet('x64', 'x86', 'ARM64')][string]$Arch,
-    [string]$OutputDir
+    [string]$OutputDir,
+    [switch]$BuildOnly,
+    [string]$From
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
@@ -39,17 +53,25 @@ if ($Version) {
     $Version = ([xml](Get-Content $project)).Project.PropertyGroup.FileVersion | Where-Object { $_ } | Select-Object -First 1
 }
 
-# PlatformTarget always: JoinFS.csproj's CONSOLE pins ARM64, and the x86 variants must not pick up anything else
-Write-Host "Building $Configuration ($Arch) v$Version"
-dotnet build $project -c $Configuration "-p:PlatformTarget=$Arch" @stamp
-if ($LASTEXITCODE) { throw "dotnet build failed ($LASTEXITCODE)" }
+if ($BuildOnly -and $From) { throw '-BuildOnly and -From exclude each other' }
+if ($From) {
+    $built = (Resolve-Path $From).Path
+} else {
+    # PlatformTarget always: JoinFS.csproj's CONSOLE pins ARM64, and the x86 variants must not pick up anything else
+    Write-Host "Building $Configuration ($Arch) v$Version"
+    dotnet build $project -c $Configuration "-p:PlatformTarget=$Arch" @stamp
+    if ($LASTEXITCODE) { throw "dotnet build failed ($LASTEXITCODE)" }
 
-$framework = if ($Configuration -eq 'CONSOLE') { 'net10.0' } else { 'net10.0-windows' }
-$built = Join-Path $repo "JoinFS\bin\$Configuration\$framework"
+    $framework = if ($Configuration -eq 'CONSOLE') { 'net10.0' } else { 'net10.0-windows' }
+    $built = Join-Path $repo "JoinFS\bin\$Configuration\$framework"
+    if ($BuildOnly) { Write-Host "Built $built"; return }
+}
 
-# the app's own files; the libraries it uses come signed by their publishers, or not at all
+# the app's own files: its exe and assemblies with their culture satellites, and the X-Plane plugin (Windows only;
+# lin.xpl is not a Windows file). The libraries it uses come signed by their publishers, or not at all.
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
-& $sign @(Get-ChildItem $built -File | Where-Object { $_.Name -like 'JoinFS*' -and $_.Extension -in '.exe', '.dll' } | ForEach-Object FullName)
+& $sign @(Get-ChildItem $built -File -Recurse |
+    Where-Object { ($_.Name -like 'JoinFS*' -and $_.Extension -in '.exe', '.dll') -or $_.Name -eq 'win.xpl' } | ForEach-Object FullName)
 
 if ($Configuration -eq 'CONSOLE') {
     $zip = Join-Path $OutputDir "JoinFS-CONSOLE-$Arch-$Version.zip"
