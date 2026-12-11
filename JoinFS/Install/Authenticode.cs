@@ -6,16 +6,16 @@ using System.Security.Cryptography.X509Certificates;
 namespace JoinFS.Install
 {
     /// <summary>
-    /// Is a downloaded installer signed, validly, by the expected publisher (docs/installer/installer-plan.md §4.3, D5)? Off
-    /// until releases are signed: with no publisher to expect, every file passes.
+    /// Is a downloaded installer signed, validly, by the expected publisher (docs/installer/installer-plan.md §4.3, D5,
+    /// docs/installer/code-signing.md)? With no publisher to expect, every file passes.
     /// </summary>
     static class Authenticode
     {
         /// <summary>
-        /// The publisher (the certificate's CN) a release's installer must be signed by, or null while releases are unsigned.
-        /// Stage 6 of installer-revamp sets it, with the Certum certificate.
+        /// The publisher (the CN of the Certum code-signing certificate) a release's installer must be signed by. A build
+        /// with it refuses unsigned updates, so every release after the first one carrying it must be signed.
         /// </summary>
-        public const string ExpectedPublisher = null;
+        public const string ExpectedPublisher = "Open Source Developer Cristian Tuduce";
 
         /// <summary>
         /// True when <paramref name="publisher"/> is null, or when <paramref name="path"/> carries a valid Authenticode signature

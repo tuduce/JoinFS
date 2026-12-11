@@ -140,7 +140,6 @@ namespace JoinFS.Tests.Install
         [Fact]
         public void Without_a_publisher_to_expect_every_file_passes()
         {
-            Assert.Null(Authenticode.ExpectedPublisher);
             Assert.True(Authenticode.IsSignedBy(typeof(AuthenticodeTests).Assembly.Location, null));
         }
 
@@ -161,6 +160,14 @@ namespace JoinFS.Tests.Install
         public void An_unsigned_file_fails()
         {
             Assert.False(Authenticode.IsSignedBy(typeof(AuthenticodeTests).Assembly.Location, "JoinFS Contributors"));
+        }
+
+        [Fact]
+        public void The_updater_refuses_files_not_signed_by_the_release_certificate()
+        {
+            Assert.False(string.IsNullOrEmpty(Authenticode.ExpectedPublisher));
+            Assert.False(Authenticode.IsSignedBy(typeof(AuthenticodeTests).Assembly.Location, Authenticode.ExpectedPublisher));
+            Assert.False(Authenticode.IsSignedBy(DotnetHost, Authenticode.ExpectedPublisher));
         }
     }
 }
