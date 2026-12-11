@@ -13,7 +13,8 @@ workflow, by hand on a PC). Each file gets a SHA-256 signature and an RFC 3161 t
 outlives the certificate; then every signature is verified, and any error fails the build.
 
 package.ps1 calls it for the app's own files after the build, and Inno Setup calls it, as the Sign Tool "joinfs", for
-the setup and its uninstaller. Inno runs it in Windows PowerShell 5.1: keep it to that.
+the setup and its uninstaller, in the PowerShell that runs package.ps1. Keep it working in Windows PowerShell 5.1 too,
+and free of modules a mixed PSModulePath can break (no Cert: drive).
 
 .EXAMPLE
 JoinFS\util\sign.ps1 JoinFS-FS2024.exe JoinFS-FS2024.dll
@@ -35,7 +36,11 @@ if (-not $Files) { return }
 
 $thumbprint = ($env:CERTUM_CERT_SHA1 -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
 if ($thumbprint.Length -ne 40) { throw 'CERTUM_CERT_SHA1 must be the certificate''s SHA-1 thumbprint (40 hex digits)' }
-if (-not (Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $thumbprint -and $_.HasPrivateKey })) {
+$store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+$store.Open('ReadOnly')
+try { $found = @($store.Certificates | Where-Object { $_.Thumbprint -eq $thumbprint -and $_.HasPrivateKey }).Count }
+finally { $store.Close() }
+if (-not $found) {
     throw "Certificate $thumbprint is not in CurrentUser\My: log SimplySign Desktop in first (JoinFS\util\certum.ps1 -Login)"
 }
 

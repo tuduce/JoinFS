@@ -89,8 +89,10 @@ if (-not $iscc) {
 if (-not $iscc) { throw 'Inno Setup 6.7 or later is needed (winget install JRSoftware.InnoSetup)' }
 
 $defines = "/DVariant=$Configuration", "/DAppVersion=$Version", "/DSourceDir=$built", "/DOutputDir=$OutputDir"
-# the setup and its uninstaller, through Inno's Sign Tool (JoinFS.iss); it passes the file, quoted, as $f
-if (& $sign -Enabled) { $defines += '/DSignTool=joinfs', "/Sjoinfs=powershell.exe -NoProfile -ExecutionPolicy Bypass -File `$q$sign`$q `$f" }
+# the setup and its uninstaller, through Inno's Sign Tool (JoinFS.iss); it passes the file, quoted, as $f. The Sign
+# Tool runs in this same PowerShell: Windows PowerShell started from pwsh inherits pwsh's PSModulePath and loses modules.
+$shell = (Get-Process -Id $PID).Path
+if (& $sign -Enabled) { $defines += '/DSignTool=joinfs', "/Sjoinfs=`$q$shell`$q -NoProfile -ExecutionPolicy Bypass -File `$q$sign`$q `$f" }
 & $iscc /Q @defines (Join-Path $repo 'JoinFS\Installer\JoinFS.iss')
 if ($LASTEXITCODE) { throw "ISCC failed ($LASTEXITCODE)" }
 Write-Host "Wrote $(Join-Path $OutputDir "JoinFS-$Configuration-Setup-$Version.exe")"
