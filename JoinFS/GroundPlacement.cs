@@ -25,6 +25,15 @@ namespace JoinFS
         /// <summary>CG height used when nothing better is known (metres)</summary>
         public const double DefaultCgHeight = 2.5;
 
+        /// <summary>A sender CG height at or above this (metres) is not a real reading</summary>
+        public const double MaximumCgHeight = 20.0;
+
+        /// <summary>Up to this wheel height (metres) the shown model's wheels follow the sender's wheels exactly</summary>
+        public const double WheelMatchFull = 50.0;
+
+        /// <summary>From this wheel height (metres) up the sender's altitude is used as it is; between the two the shown model fades over</summary>
+        public const double WheelMatchNone = 150.0;
+
         /// <summary>How the height was decided, for the ground log</summary>
         public enum State
         {
@@ -114,6 +123,42 @@ namespace JoinFS
                 return jet ? 6.0 : 4.0;
             }
             return DefaultCgHeight;
+        }
+
+        /// <summary>
+        /// The airborne altitude near the ground with the shown model's contact points (wheels, skids,
+        /// floats) at the same height above the ground as the sender's. The sender's contact-point height
+        /// is its height above its own ground less its own CG height (STATIC CG TO GROUND); the shown model
+        /// gets it on top of the local ground plus its own CG height. So a large model shown for a small
+        /// one (or the other way round) touches down and lifts off at the same moment as the sender,
+        /// instead of rolling on the runway while the sender is still a few metres up, or floating above
+        /// it while the sender has landed. The contact-point height is never below 0, so a float plane's
+        /// draft on the water does not dip a land plane shown for it. Up to <see cref="WheelMatchFull"/> the
+        /// match is exact, then it fades to the sender's altitude by <see cref="WheelMatchNone"/>.
+        /// Without the local ground or a plausible sender CG height, the airborne altitude as it is.
+        /// </summary>
+        /// <param name="airborneAltitude">The sender's altitude, already corrected for the mesh difference, metres</param>
+        /// <param name="senderAltitude">The sender's altitude as received, metres</param>
+        /// <param name="senderElevation">The sender's ground elevation as received, metres</param>
+        /// <param name="senderCgHeight">The sender's STATIC CG TO GROUND, metres; NaN when not sent</param>
+        /// <param name="localGround">The local ground under the shown model, metres; NaN when not known</param>
+        /// <param name="cgHeight">The shown model's CG height (<see cref="CgHeight"/>), metres</param>
+        public static double MatchWheelHeight(double airborneAltitude, double senderAltitude, double senderElevation, double senderCgHeight,
+            double localGround, double cgHeight)
+        {
+            if (double.IsNaN(localGround) || double.IsNaN(senderElevation) || double.IsNaN(senderCgHeight) ||
+                senderCgHeight <= MinimumCgHeight || senderCgHeight >= MaximumCgHeight)
+            {
+                return airborneAltitude;
+            }
+            double wheelHeight = Math.Max(0.0, senderAltitude - senderElevation - senderCgHeight);
+            if (wheelHeight >= WheelMatchNone)
+            {
+                return airborneAltitude;
+            }
+            double matched = localGround + cgHeight + wheelHeight;
+            double share = wheelHeight <= WheelMatchFull ? 1.0 : (WheelMatchNone - wheelHeight) / (WheelMatchNone - WheelMatchFull);
+            return share * matched + (1.0 - share) * airborneAltitude;
         }
 
         /// <summary>

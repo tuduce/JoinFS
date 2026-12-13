@@ -18,6 +18,16 @@ namespace JoinFS.Estimation
         /// <param name="measured">The object's position as last reported by the simulator</param>
         /// <param name="measuredAge">How long ago, in seconds, <paramref name="measured"/> was reported</param>
         SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge);
+
+        /// <summary>
+        /// Steer the object toward <paramref name="target"/>, leaving its height to the simulator when
+        /// <paramref name="heightIsSim"/> is set: the simulator places the object on the ground itself (it was
+        /// told "SIM ON GROUND" and reports the object on the ground), so steering the height as well would
+        /// make the two fight - the simulator pushes the model onto its own contact points, the law pulls it
+        /// back to the target height, and the object bounces.
+        /// </summary>
+        SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge, bool heightIsSim) =>
+            Steer(target, sample, measured, measuredAge);
     }
 
     /// <summary>

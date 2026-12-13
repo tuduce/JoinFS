@@ -32,7 +32,15 @@ namespace JoinFS.Estimation
             };
         }
 
-        public SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge)
+        public SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge) =>
+            Steer(target, sample, measured, measuredAge, heightIsSim: false);
+
+        /// <summary>
+        /// With <paramref name="heightIsSim"/> the simulator owns the height, pitch and bank (it places the
+        /// object on its own contact points): only the horizontal position and the heading are steered, and
+        /// only a horizontal error resets the object
+        /// </summary>
+        public SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge, bool heightIsSim)
         {
             // limit extrapolation to two seconds
             measuredAge = Math.Min(MaxMeasuredAge, Math.Max(-MaxMeasuredAge, measuredAge));
@@ -46,8 +54,10 @@ namespace JoinFS.Estimation
             double distance = Vector.GeodesicDistance(simPosition.geo.x, simPosition.geo.z, netPosition.geo.x, netPosition.geo.z);
             double bearing = Vector.GeodesicBearing(simPosition.geo.x, simPosition.geo.z, netPosition.geo.x, netPosition.geo.z);
 
-            // largest difference in altitude before reset
-            double altitudeDeltaLimit = simPosition.ground != 0 ? groundAltitudeLimit : ResetDistance;
+            // largest difference in altitude before reset - none while the simulator owns the height: its own
+            // ground placement differs from the target by the model's contact-point geometry, and resetting on
+            // that difference made the object bounce (reset, settle, reset)
+            double altitudeDeltaLimit = heightIsSim ? double.PositiveInfinity : simPosition.ground != 0 ? groundAltitudeLimit : ResetDistance;
 
             // check if object is beyond specific distance
             if (distance > ResetDistance || Math.Abs(simPosition.geo.y - netPosition.geo.y) > altitudeDeltaLimit)
@@ -62,9 +72,20 @@ namespace JoinFS.Estimation
             }
 
             // get world space relative position
-            Vector deltaGeo = new(distance * Math.Sin(bearing), netPosition.geo.y - simPosition.geo.y, distance * Math.Cos(bearing));
+            Vector deltaGeo = new(distance * Math.Sin(bearing), heightIsSim ? 0.0 : netPosition.geo.y - simPosition.geo.y, distance * Math.Cos(bearing));
             // get delta between current and network orientations
             Vector deltaAngles = Vector.AnglesDelta(simPosition.angles, netPosition.angles);
+
+            if (heightIsSim)
+            {
+                // the simulator owns height, pitch and bank: no vertical motion, turn about the vertical only
+                netVelocity.linear.y = 0.0;
+                netVelocity.acc.y = 0.0;
+                netVelocity.angular.x = 0.0;
+                netVelocity.angular.z = 0.0;
+                deltaAngles.x = 0.0;
+                deltaAngles.z = 0.0;
+            }
 
             // add delta to velocity to catch up
             netVelocity.linear += deltaGeo * catchUpRate;
@@ -80,7 +101,9 @@ namespace JoinFS.Estimation
                 }
                 if (setAttitudeEveryFrame)
                 {
-                    attitude = netPosition.angles;
+                    // the simulator's pitch and bank while it owns them, so a substitute rests at its own attitude
+                    // (a glider on its wingtip, a tail-dragger on its tail wheel)
+                    attitude = heightIsSim ? new Vector(simPosition.angles.x, netPosition.angles.y, simPosition.angles.z) : netPosition.angles;
                 }
             }
             else

@@ -70,7 +70,10 @@ namespace JoinFS
                         KinematicState target = obj.Estimator.Predict(sample, age);
                         ISteeringLaw steering = steeringSchedule.At(now, out string steeringName);
                         estimationLog?.OnPrediction(obj, now, age, target, steeringName);
-                        command = steering.Steer(target, sample, obj.simPosition, now - obj.simTime);
+                        // the sim owns the height while it places the object on the ground itself: it was told
+                        // "SIM ON GROUND" and reports the object on the ground
+                        bool heightIsSim = obj.groundToSim && obj.simPosition.ground != 0;
+                        command = steering.Steer(target, sample, obj.simPosition, now - obj.simTime, heightIsSim);
                     }
                     ApplySteering(obj, command);
                 }

@@ -155,6 +155,9 @@ namespace JoinFS
                     bool xplaneLocalGround = groundPhase;
                     float xplaneGroundOffset = (float)adjustment;
 #else
+                    // the sender's values as received, before the mesh correction below changes the altitude
+                    double senderAltitude = aircraftPosition.altitude;
+                    double senderElevation = aircraftPosition.elevation;
                     // check if correction is enabled and local height is valid
                     if (Settings.Default.ElevationCorrection && aircraft.SimValid && trustPlatformElevation == false)
                     {
@@ -195,7 +198,12 @@ namespace JoinFS
                         HorizontalDistance(aircraft.simPosition, ref aircraftPosition) < LocalGroundRadius
                         ? aircraft.simPosition.elevation : double.NaN;
                     double cgHeight = GroundPlacement.CgHeight(aircraft.simPosition.staticCgToGround, aircraft.ownerClassCode, out GroundPlacement.CgSource cgSource);
-                    GroundPlacement.Result placement = GroundPlacement.Place(aircraftPosition.altitude, aircraft.groundWeight, localGround, cgHeight, cgSource,
+                    // near the ground the shown model's wheels follow the sender's wheels, whatever its size (not on
+                    // an elevated platform, where the sender's altitude is trusted as it is)
+                    double airborneAltitude = trustPlatformElevation ? aircraftPosition.altitude
+                        : GroundPlacement.MatchWheelHeight(aircraftPosition.altitude, senderAltitude, senderElevation,
+                            aircraftPosition.staticCgToGround * 0.3048, localGround, cgHeight);
+                    GroundPlacement.Result placement = GroundPlacement.Place(airborneAltitude, aircraft.groundWeight, localGround, cgHeight, cgSource,
                         adjustment, trustPlatformElevation);
                     aircraftPosition.altitude = placement.Altitude;
                     LogGroundPlacement(aircraft, placement, localGround, adjustment);
