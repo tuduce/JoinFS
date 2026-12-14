@@ -51,17 +51,48 @@ namespace JoinFS
                 // check for first update and reject old updates
                 if (aircraft.NetValid == false || netTime > aircraft.netStateTime)
                 {
+                    // the sender's on-ground bit, debounced - see Aircraft.pendingGroundFlag. It turns on once it has
+                    // held for GroundTrustDebounceSeconds, as it can flicker for a moment right after an object is
+                    // created while its physics settles onto the ground (at once on the first sample: there is nothing
+                    // before it to compare with). It turns off at once: after lift-off a reset must not tell the sim
+                    // that the aircraft is on the ground, which holds it there.
+                    bool rawGround = aircraftPosition.ground != 0;
+                    bool firstGroundFlag = double.IsNaN(aircraft.pendingGroundFlagSince);
+                    // (a sender's clock that went back, as a recording played again does, starts the wait again)
+                    if (rawGround != aircraft.pendingGroundFlag || firstGroundFlag || netTime < aircraft.pendingGroundFlagSince)
+                    {
+                        aircraft.pendingGroundFlag = rawGround;
+                        aircraft.pendingGroundFlagSince = netTime;
+                    }
+                    bool trustPlatformGround = rawGround &&
+                        (aircraft.trustingPlatformGround || firstGroundFlag || netTime - aircraft.pendingGroundFlagSince >= GroundTrustDebounceSeconds);
+
+#if XPLANE || CONSOLE
+                    // unchanged for X-Plane: the plugin places the aircraft, and the platform decision below is
+                    // made against simPosition, as it was
+                    double localElevation = aircraft.SimValid ? aircraft.simPosition.elevation : double.NaN;
+                    double localCgHeight = aircraft.simPosition.staticCgToGround;
+#else
+                    // the local ground under the sample, from the sim's own reports of the object (GroundTracker)
+                    GroundTracker groundTracker = aircraft.GroundTracker;
+                    GroundTracker.Sample groundSample = new(aircraftPosition.latitude, aircraftPosition.longitude, aircraftPosition.altitude,
+                        aircraftPosition.elevation, aircraftPosition.staticCgToGround * METRES_PER_FOOT, trustPlatformGround,
+                        aircraftPosition.velocityX, aircraftPosition.velocityZ);
+                    double localElevation = groundTracker.Track(groundSample);
+                    double localCgHeight = groundTracker.LocalCgHeight;
+#endif
+
                     // elevated platform (helipad/ship deck/rooftop) ground-trust check - see helicopters-on-elevated-platforms feature.
                     // two related but distinct decisions are made here:
-                    //  - trustingPlatformElevation: whether to skip the elevation-correction blend below and trust the sender's raw
-                    //    altitude. This can apply on final approach too, before the sender reports on-ground - waiting for the ground
-                    //    flag let the blend keep dragging the aircraft down toward our local bare-terrain reading right up until
-                    //    touchdown, then snap back up once the ground flag arrived, reported as "sinks through the platform, then
-                    //    gets lifted onto it".
+                    //  - trustingPlatformElevation: whether to trust the sender's raw altitude instead of placing the aircraft by the
+                    //    local ground (GroundPlacement). This can apply on final approach too, before the sender reports on-ground -
+                    //    waiting for the ground flag let the correction keep dragging the aircraft down toward our local bare-terrain
+                    //    reading right up until touchdown, then snap back up once the ground flag arrived, reported as "sinks through
+                    //    the platform, then gets lifted onto it".
                     //  - trustingPlatformGround: whether to forward on-ground to the local sim's own placement of the object (which
-                    //    affects local physics/animation, e.g. gear compression, rotor spin-down). Unconditional whenever the sender
-                    //    reports on-ground, for any aircraft type - not really elevated-platform logic, just lets the local sim's own
-                    //    ground-contact physics handle it instead of fighting an externally-driven altitude every tick.
+                    //    affects local physics/animation, e.g. gear compression, rotor spin-down). Whenever the sender reports
+                    //    on-ground (debounced, above), for any aircraft type - not really elevated-platform logic, just lets the local
+                    //    sim's own ground-contact physics handle it instead of fighting an externally-driven altitude every tick.
                     // Trust engagement/release uses hysteresis (the release threshold is half the trust threshold) so a mismatch
                     // hovering near the configured threshold doesn't flip the decision every update. A previous version of this
                     // logic additionally tried to confirm/revoke trust reactively against a PLANE ALT ABOVE GROUND (radarHeight)
@@ -69,44 +100,23 @@ namespace JoinFS
                     // simulated aircraft (a reference implementation, swift/pilotclient, registers it exclusively on its own-aircraft
                     // data definition, never for AI-injected traffic), and for an injected object with a persistent mismatch it never
                     // resolved, producing a continuous engage/fail/revoke/re-engage cycle each update - visible as jitter, since each
-                    // flip snaps between the raw sender altitude and the corrected blended altitude. ElevatedPlatformTrust's gear
+                    // flip snaps between the raw sender altitude and the corrected altitude. ElevatedPlatformTrust's gear
                     // height test is the mitigation for the false-positive case that mechanism was trying to solve instead: it
                     // requires the sender's own reading (self-consistent, immune to cross-install bare-terrain datum noise, unlike
                     // the cross-install mismatch check alone) to itself show the gear well above the terrain before trust engages.
+                    // Without a local ground to compare with (the object was just created or moved far) the last decision stands.
                     double mismatchCm = 0.0;
                     double senderGearHeight = double.NaN;
-                    bool trustPlatformElevation = false;
-                    if (main.settingsElevatedPlatformRecognition && aircraft.SimValid)
+                    bool trustPlatformElevation = main.settingsElevatedPlatformRecognition && aircraft.trustingPlatformElevation;
+                    if (main.settingsElevatedPlatformRecognition && double.IsNaN(localElevation) == false)
                     {
-                        trustPlatformElevation = ElevatedPlatformTrust.Decide(aircraft.trustingPlatformElevation, aircraftPosition.ground != 0,
-                            aircraftPosition.altitude, aircraftPosition.elevation, aircraftPosition.staticCgToGround * 0.3048,
-                            aircraft.simPosition.elevation, main.settingsElevatedPlatformThreshold, out mismatchCm, out senderGearHeight);
+                        trustPlatformElevation = ElevatedPlatformTrust.Decide(aircraft.trustingPlatformElevation, rawGround,
+                            aircraftPosition.altitude, aircraftPosition.elevation, aircraftPosition.staticCgToGround * METRES_PER_FOOT,
+                            localElevation, main.settingsElevatedPlatformThreshold, out mismatchCm, out senderGearHeight);
                     }
-                    // ground is forwarded to the local sim's placement whenever the sender reports on-ground, for
-                    // any aircraft type - see helicopters-on-elevated-platforms feature. heightAdjustmentCm (the Adjust Height card
-                    // - a manual, cosmetic per-model correction for a mesh/gear-reference-point offset) does not gate
-                    // this: a large negative adjustment can still produce ground-penetration jitter, but that's the
-                    // sim's own generic terrain-penetration correction fighting an altitude pushed below the actual
-                    // mesh, independent of SIM ON GROUND - confirmed by testing with SIM ON GROUND forced permanently
-                    // unforwarded, which made no difference to that jitter on either FS2020 or FS2024.
+                    // heightAdjustmentCm: the Adjust Height card - a manual, cosmetic per-model correction for a
+                    // mesh/gear-reference-point offset
                     int heightAdjustmentCm = GetHeightAdjustment(aircraft.subModel);
-                    // debounce the raw on-ground bit before trusting it - see Aircraft.pendingGroundFlag. Unlike
-                    // trustPlatformElevation (a continuous mismatch distance with an engage/release threshold band),
-                    // there's no magnitude here to apply a band to - SIM ON GROUND is a single bit, and it can
-                    // flicker for a moment right after an object is created/injected while its physics settles onto
-                    // the ground. Require it to hold its current value for GroundTrustDebounceSeconds before
-                    // trustPlatformGround follows it, instead of switching the ground phase on every flicker.
-                    bool rawGround = aircraftPosition.ground != 0;
-                    if (rawGround != aircraft.pendingGroundFlag || double.IsNaN(aircraft.pendingGroundFlagSince))
-                    {
-                        aircraft.pendingGroundFlag = rawGround;
-                        aircraft.pendingGroundFlagSince = netTime;
-                    }
-                    bool trustPlatformGround = aircraft.trustingPlatformGround;
-                    if (trustPlatformGround != aircraft.pendingGroundFlag && netTime - aircraft.pendingGroundFlagSince >= GroundTrustDebounceSeconds)
-                    {
-                        trustPlatformGround = aircraft.pendingGroundFlag;
-                    }
 
                     if (trustPlatformElevation != aircraft.trustingPlatformElevation || trustPlatformGround != aircraft.trustingPlatformGround)
                     {
@@ -124,81 +134,37 @@ namespace JoinFS
                         {
                             main.MonitorNetwork("RawPos '" + aircraft.flightPlan.callsign + "' rawGround=" + aircraftPosition.ground +
                                 " altitude=" + aircraftPosition.altitude.ToString("F1") + "m elevation=" + aircraftPosition.elevation.ToString("F1") + "m" +
-                                " senderStaticCgToGround=" + (aircraftPosition.staticCgToGround * 0.3048).ToString("F2") + "m" +
-                                " localElevation=" + aircraft.simPosition.elevation.ToString("F1") + "m" +
-                                " localStaticCgToGround=" + (double.IsNaN(aircraft.simPosition.staticCgToGround) ? "n/a" : aircraft.simPosition.staticCgToGround.ToString("F2") + "m") +
+                                " senderStaticCgToGround=" + (aircraftPosition.staticCgToGround * METRES_PER_FOOT).ToString("F2") + "m" +
+                                " localElevation=" + (double.IsNaN(localElevation) ? "n/a" : localElevation.ToString("F1") + "m") +
+                                " localStaticCgToGround=" + (double.IsNaN(localCgHeight) ? "n/a" : localCgHeight.ToString("F2") + "m") +
                                 " netTime=" + netTime.ToString("F1"));
                         }
                     }
                     aircraft.trustingPlatformElevation = trustPlatformElevation;
                     aircraft.trustingPlatformGround = trustPlatformGround;
 
-                    // ground phase: the sender is on ordinary ground (debounced ground flag, no elevated platform).
-                    // There the height comes from local values only - see GroundPlacement. The weight ramps
-                    // between ground and airborne height by time, so touchdown and lift-off show no step.
-                    bool groundPhase = trustPlatformGround && trustPlatformElevation == false && Settings.Default.ElevationCorrection;
-                    double placementNow = main.ElapsedTime;
-                    double placementDt = double.IsNaN(aircraft.groundWeightTime) ? 0.0 : placementNow - aircraft.groundWeightTime;
-                    aircraft.groundWeightTime = placementNow;
-                    aircraft.groundWeight = GroundPlacement.Ramp(aircraft.groundWeight, groundPhase, placementDt);
                     // the Adjust Height card - a per-model correction of the shown model's own ground height,
-                    // applied on the ground only (ramped with the weight), never on an elevated platform
+                    // applied near the ground only (it fades out with the height), never on an elevated platform
                     double adjustment = trustPlatformElevation ? 0.0 : heightAdjustmentCm * 0.01;
                     // tell the sim the object is on the ground, so it settles it on its own contact points -
                     // unless an adjustment makes JoinFS drive the height: the sim would push a lowered model
                     // back up onto the contact points that make it hover
                     aircraft.groundToSim = trustPlatformGround && (adjustment == 0.0 || trustPlatformElevation);
+                    aircraft.heightDriven = adjustment != 0.0;
 
 #if XPLANE || CONSOLE
-                    // the plugin places it: it probes the local ground under the shown model every frame and
-                    // knows the CSL's vertical offset, and blends the mesh difference in itself
-                    bool xplaneLocalGround = groundPhase;
+                    // the plugin places it: in the ground phase (the sender on ordinary ground) it probes the local
+                    // ground under the shown model every frame, knows the CSL's vertical offset, and blends the mesh
+                    // difference in itself
+                    bool xplaneLocalGround = trustPlatformGround && trustPlatformElevation == false && Settings.Default.ElevationCorrection;
                     float xplaneGroundOffset = (float)adjustment;
 #else
-                    // check if correction is enabled and local height is valid
-                    if (Settings.Default.ElevationCorrection && aircraft.SimValid && trustPlatformElevation == false)
-                    {
-                        // calculate height
-                        double height = aircraftPosition.altitude - aircraftPosition.elevation;
-                        // check if close to the ground
-                        if (height < 50.0)
-                        {
-                            // calculate proportion to adjust by
-                            double proportion = 1.0 - height * 0.02;
-                            double remoteElevation = aircraftPosition.elevation;
-                            double localElevation = aircraft.simPosition.elevation;
-                            // the "GROUND ALTITUDE" probe feeding both localElevation and remoteElevation has small
-                            // tick-to-tick noise (terrain LOD/mesh streaming) - blending by the raw difference every
-                            // update let that noise pass straight through into the displayed altitude, visible as
-                            // the aircraft jittering in height while sitting on/taxiing on ordinary ground. Low-pass
-                            // filter the offset instead of using the raw sample each time.
-                            double rawOffset = localElevation - remoteElevation;
-                            aircraft.smoothedElevationOffset = double.IsNaN(aircraft.smoothedElevationOffset)
-                                ? rawOffset
-                                : aircraft.smoothedElevationOffset + (rawOffset - aircraft.smoothedElevationOffset) * 0.15;
-                            // blend altitude
-                            aircraftPosition.altitude += aircraft.smoothedElevationOffset * proportion;
-                        }
-                        else
-                        {
-                            // far from the ground - drop the smoothed offset so a later approach starts fresh
-                            // instead of carrying over a stale value from a different location/time.
-                            aircraft.smoothedElevationOffset = double.NaN;
-                        }
-                    }
-
-                    // the local ground under the shown model and its own CG height (STATIC CG TO GROUND of the
-                    // object in the local sim). Only while the object is where the aircraft is: its GROUND
-                    // ALTITUDE is the terrain where it already stands, which is the wrong place right after a
-                    // spawn or a far reset
-                    double localGround = Settings.Default.ElevationCorrection && aircraft.SimValid &&
-                        HorizontalDistance(aircraft.simPosition, ref aircraftPosition) < LocalGroundRadius
-                        ? aircraft.simPosition.elevation : double.NaN;
-                    double cgHeight = GroundPlacement.CgHeight(aircraft.simPosition.staticCgToGround, aircraft.ownerClassCode, out GroundPlacement.CgSource cgSource);
-                    GroundPlacement.Result placement = GroundPlacement.Place(aircraftPosition.altitude, aircraft.groundWeight, localGround, cgHeight, cgSource,
-                        adjustment, trustPlatformElevation);
+                    // the height it is shown at: the sender's wheel height above the local ground, on the shown
+                    // model's own CG height - see GroundPlacement
+                    GroundPlacement.Result placement = groundTracker.Place(groundSample, Settings.Default.ElevationCorrection ? localElevation : double.NaN,
+                        aircraft.ownerClassCode, adjustment, trustPlatformElevation, main.ElapsedTime);
                     aircraftPosition.altitude = placement.Altitude;
-                    LogGroundPlacement(aircraft, placement, localGround, adjustment);
+                    LogGroundPlacement(aircraft, placement, localElevation, adjustment);
 #endif
 
                     // save old orientation
@@ -502,6 +468,9 @@ namespace JoinFS
             {
                 // update position
                 aircraft.simPosition = new Pos(ref aircraftPosition);
+                // the sim's own report of the ground under it and of its CG height, for its placement (GroundTracker)
+                aircraft.GroundTracker.OnLocalReading(aircraftPosition.latitude, aircraftPosition.longitude, aircraftPosition.elevation,
+                    aircraftPosition.staticCgToGround * METRES_PER_FOOT);
                 // store current time
                 aircraft.simTime = simTime;
                 aircraft.simulationTime = simulationTime;

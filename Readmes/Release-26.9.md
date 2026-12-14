@@ -4,6 +4,8 @@
 
 ## Bug Fixes
 
+- **Other aircraft move properly on the ground.** Since 26.8, other pilots' aircraft could bounce on the tarmac, move in steps on a sloping runway, and stay stuck to the runway for some seconds after take-off. Tail-draggers sometimes sat level instead of on their tail wheel. JoinFS now shows the wheels as high above your ground as the other pilot's wheels are above theirs, so taxiing, take-off and landing look the way they are flown. Helicopters on buildings and platforms stay where they are. This applies to MSFS, FSX and P3D; X-Plane will follow.
+- **No more jerk every 2 seconds.** When the simulator ignored a cockpit setting that JoinFS wrote to another pilot's aircraft, JoinFS wrote it again every 2 seconds, and the aircraft could jerk each time. JoinFS now stops after 3 tries, until the other pilot changes that setting, and notes in the log which setting the simulator ignored.
 
 
 ## Limitations

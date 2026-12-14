@@ -32,7 +32,7 @@ namespace JoinFS.Estimation
             };
         }
 
-        public SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge)
+        public SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge, bool groundHolds = false)
         {
             // limit extrapolation to two seconds
             measuredAge = Math.Min(MaxMeasuredAge, Math.Max(-MaxMeasuredAge, measuredAge));
@@ -47,10 +47,15 @@ namespace JoinFS.Estimation
             double bearing = Vector.GeodesicBearing(simPosition.geo.x, simPosition.geo.z, netPosition.geo.x, netPosition.geo.z);
 
             // largest difference in altitude before reset
-            double altitudeDeltaLimit = simPosition.ground != 0 ? groundAltitudeLimit : ResetDistance;
+            bool onGround = simPosition.ground != 0;
+            double altitudeDeltaLimit = onGround ? groundAltitudeLimit : ResetDistance;
+            // a target below an object that the simulator holds on the ground: a reset would put the object into
+            // the ground, and the simulator would push it back out
+            double altitudeBelowLimit = onGround && groundHolds ? ResetDistance : altitudeDeltaLimit;
+            double altitudeDelta = netPosition.geo.y - simPosition.geo.y;
 
             // check if object is beyond specific distance
-            if (distance > ResetDistance || Math.Abs(simPosition.geo.y - netPosition.geo.y) > altitudeDeltaLimit)
+            if (distance > ResetDistance || altitudeDelta > altitudeDeltaLimit || altitudeDelta < -altitudeBelowLimit)
             {
                 // reset to target position (the velocity is passed in the world frame, as it always was)
                 return new SteeringCommand

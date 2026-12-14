@@ -3,39 +3,42 @@ using System;
 namespace JoinFS
 {
     /// <summary>
-    /// Height of a remote aircraft near the ground. On ordinary ground the height comes only from local
-    /// values: the local ground under the shown model, the shown model's own height of its reference
-    /// point above its wheels (CG height) and the manual Adjust Height value. The sender's altitude is
-    /// not used there, so one adjustment per local model fits every sender, whichever sim it flies and
-    /// whichever model it was substituted from. In the air the sender's altitude is used. A time-based
-    /// ramp moves between the two: quickly after touchdown, slowly after lift-off, so neither shows a
-    /// step. In every phase the model never goes below the local ground plus its CG height.
+    /// Height of a remote aircraft near the ground, by the height of its wheels. The sender's wheels
+    /// are a known height above the sender's own ground: its altitude, less its ground, less the
+    /// height of its reference point above its wheels (CG height). The shown model gets the same
+    /// wheel height above the local ground, on its own CG height and the manual Adjust Height value.
+    /// So at rest the wheels touch the local ground whichever sim and model the sender uses, a bump,
+    /// a raised tail and a lift-off show as the sender flies them, and there is no step to hide at
+    /// touchdown or lift-off. Higher up the correction fades out by wheel height, and from
+    /// <see cref="BlendHeight"/> on the sender's altitude is shown as it is. The model never goes
+    /// below the local ground plus its CG height.
     /// </summary>
     public static class GroundPlacement
     {
-        /// <summary>Seconds the ramp takes from airborne to ground height after touchdown</summary>
-        public const double LandingRampSeconds = 2.0;
-
-        /// <summary>Seconds the ramp takes from ground to airborne height after lift-off</summary>
-        public const double ClimbOutRampSeconds = 10.0;
+        /// <summary>Wheel height (metres) from which the sender's altitude is shown as it is</summary>
+        public const double BlendHeight = 50.0;
 
         /// <summary>A CG height at or below this (metres) is a reading that has not arrived yet, not a real value</summary>
         public const double MinimumCgHeight = 0.05;
 
+        /// <summary>A CG height above this (metres) is not one: no aircraft stands that high</summary>
+        public const double MaximumCgHeight = 20.0;
+
         /// <summary>CG height used when nothing better is known (metres)</summary>
         public const double DefaultCgHeight = 2.5;
+
+        /// <summary>A lift to the local ground smaller than this (metres) is not reported as <see cref="State.Underflow"/></summary>
+        public const double UnderflowBand = 0.05;
 
         /// <summary>How the height was decided, for the ground log</summary>
         public enum State
         {
-            /// <summary>No local ground known: the sender's (mesh corrected) altitude as it is</summary>
+            /// <summary>No local ground known: the sender's altitude, with the adjustment near the ground</summary>
             NoElevation,
-            /// <summary>In the air: the sender's (mesh corrected) altitude</summary>
+            /// <summary>High above the ground: the sender's altitude</summary>
             Airborne,
-            /// <summary>Between airborne and ground height</summary>
-            Ramp,
-            /// <summary>On the ground: local ground + local CG height + adjustment</summary>
-            Ground,
+            /// <summary>On or near the ground: the sender's wheel height above the local ground</summary>
+            NearGround,
             /// <summary>Lifted to the local ground + CG height</summary>
             Underflow,
             /// <summary>On an elevated platform: the sender's altitude is trusted as it is</summary>
@@ -51,27 +54,12 @@ namespace JoinFS
             Guess,
         }
 
-        /// <summary>The result of <see cref="Place"/></summary>
-        public readonly record struct Result(double Altitude, double Weight, State State, CgSource CgSource, double CgHeight);
+        /// <summary>The result of <see cref="Place"/>. Weight: how much of the correction applies, 1 on the ground down to 0 from <see cref="BlendHeight"/> on.</summary>
+        public readonly record struct Result(double Altitude, double Weight, State State, CgSource CgSource, double CgHeight, double GearHeight);
 
-        /// <summary>
-        /// Move the ground weight toward 1 (on the ground) or 0 (airborne), by time: the whole way takes
-        /// <see cref="LandingRampSeconds"/> toward the ground and <see cref="ClimbOutRampSeconds"/> away
-        /// from it, at any update rate. NaN (the first update) goes straight to the target.
-        /// </summary>
-        public static double Ramp(double weight, bool onGround, double dt)
-        {
-            double target = onGround ? 1.0 : 0.0;
-            if (double.IsNaN(weight))
-            {
-                return target;
-            }
-            // a clock going back or a long gap: no step larger than the whole way
-            dt = Math.Max(0.0, dt);
-            return onGround
-                ? Math.Min(target, weight + dt / LandingRampSeconds)
-                : Math.Max(target, weight - dt / ClimbOutRampSeconds);
-        }
+        /// <summary>Whether a CG height is a real value (metres)</summary>
+        public static bool IsCgHeight(double cgHeight) =>
+            double.IsNaN(cgHeight) == false && cgHeight > MinimumCgHeight && cgHeight < MaximumCgHeight;
 
         /// <summary>
         /// The CG height to use: the shown model's own when the sim reported one, else a guess by the ICAO
@@ -116,39 +104,50 @@ namespace JoinFS
             return DefaultCgHeight;
         }
 
+        /// <summary>How much of the correction applies at a wheel height: all of it on the ground, none from <see cref="BlendHeight"/> on</summary>
+        public static double Weight(double gearHeight) => Math.Clamp(1.0 - gearHeight / BlendHeight, 0.0, 1.0);
+
         /// <summary>
         /// The height to show a remote aircraft at
         /// </summary>
-        /// <param name="airborneAltitude">The sender's altitude, already corrected for the mesh difference, metres</param>
-        /// <param name="weight">The ground weight after <see cref="Ramp"/>: 1 on the ground, 0 airborne</param>
-        /// <param name="localGround">The local ground under the shown model, metres; NaN when not known</param>
+        /// <param name="senderAltitude">The sender's altitude, metres</param>
+        /// <param name="senderGround">The sender's ground under the aircraft, metres</param>
+        /// <param name="senderCgHeight">The sender's CG height above its wheels, metres</param>
+        /// <param name="localGround">The local ground under the aircraft, metres; NaN when not known. The floor.</param>
+        /// <param name="groundOffset">Local ground less the sender's ground, metres: <paramref name="localGround"/> less
+        /// <paramref name="senderGround"/>, or a smoothed value of it</param>
         /// <param name="cgHeight">The shown model's CG height above its wheels (<see cref="CgHeight"/>), metres</param>
-        /// <param name="adjustment">The Adjust Height value for the shown model, metres; applied on the ground only, ramped with the weight</param>
+        /// <param name="adjustment">The Adjust Height value for the shown model, metres; fades out with the weight</param>
         /// <param name="platform">The sender is on an elevated platform: its altitude is trusted as it is</param>
-        public static Result Place(double airborneAltitude, double weight, double localGround, double cgHeight, CgSource cgSource,
-            double adjustment, bool platform)
+        public static Result Place(double senderAltitude, double senderGround, double senderCgHeight, double localGround, double groundOffset,
+            double cgHeight, CgSource cgSource, double adjustment, bool platform)
         {
+            double gearHeight = ElevatedPlatformTrust.GearHeight(senderAltitude - senderGround, senderCgHeight);
+            double weight = Weight(gearHeight);
             if (platform)
             {
-                return new Result(airborneAltitude, weight, State.Platform, cgSource, cgHeight);
+                return new Result(senderAltitude, weight, State.Platform, cgSource, cgHeight, gearHeight);
             }
             if (double.IsNaN(localGround))
             {
-                // nothing local to place it on: the sender's altitude, with the adjustment on the ground
-                return new Result(airborneAltitude + weight * adjustment, weight, State.NoElevation, cgSource, cgHeight);
+                // nothing local to place it on: the sender's altitude, with the adjustment near the ground
+                return new Result(senderAltitude + weight * adjustment, weight, State.NoElevation, cgSource, cgHeight, gearHeight);
             }
-            double groundAltitude = localGround + cgHeight + adjustment;
-            double altitude = weight * groundAltitude + (1.0 - weight) * airborneAltitude;
-            State state = weight >= 1.0 ? State.Ground : weight <= 0.0 ? State.Airborne : State.Ramp;
+            // on the ground this is local ground + local CG height + adjustment + wheel height
+            double altitude = senderAltitude + weight * (groundOffset + cgHeight - senderCgHeight + adjustment);
+            State state = weight <= 0.0 ? State.Airborne : State.NearGround;
             // never below the local ground: the adjustment counts as far as the weight applies it, so a
             // model that hovers by its own data can still be lowered on the ground
             double floor = localGround + cgHeight + weight * adjustment;
             if (altitude < floor)
             {
+                if (floor - altitude > UnderflowBand)
+                {
+                    state = State.Underflow;
+                }
                 altitude = floor;
-                state = State.Underflow;
             }
-            return new Result(altitude, weight, state, cgSource, cgHeight);
+            return new Result(altitude, weight, state, cgSource, cgHeight, gearHeight);
         }
     }
 }

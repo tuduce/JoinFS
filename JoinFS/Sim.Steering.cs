@@ -70,7 +70,7 @@ namespace JoinFS
                         KinematicState target = obj.Estimator.Predict(sample, age);
                         ISteeringLaw steering = steeringSchedule.At(now, out string steeringName);
                         estimationLog?.OnPrediction(obj, now, age, target, steeringName);
-                        command = steering.Steer(target, sample, obj.simPosition, now - obj.simTime);
+                        command = steering.Steer(target, sample, obj.simPosition, now - obj.simTime, groundHolds: obj.heightDriven == false);
                     }
                     ApplySteering(obj, command);
                 }

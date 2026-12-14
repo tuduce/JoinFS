@@ -86,5 +86,78 @@ namespace JoinFS.Tests
 
             Assert.True(pending.IsEcho(Vuid, 1));
         }
+
+        /// <summary>
+        /// Write the value whenever it is due, as the variable set does, every half second for this long
+        /// </summary>
+        static int WriteWhileDue(Pending pending, int value, double from, double seconds)
+        {
+            int writes = 0;
+            for (double now = from; now < from + seconds; now += 0.5)
+            {
+                if (pending.Due(Vuid, value, now))
+                {
+                    pending.Written(Vuid, value, now);
+                    writes++;
+                }
+            }
+            return writes;
+        }
+
+        [Fact]
+        public void IgnoredValue_IsWrittenMaxAttemptsTimes_ThenLeftAlone()
+        {
+            int givenUp = 0;
+            Pending pending = new((vuid, a, b) => a == b, (vuid, value) => givenUp++);
+
+            Assert.Equal(Pending.MAX_ATTEMPTS, WriteWhileDue(pending, 1, 10.0, 60.0));
+            Assert.Equal(1, givenUp);
+        }
+
+        [Fact]
+        public void IgnoredValue_AnotherValue_IsWrittenAgain()
+        {
+            Pending pending = Create();
+            WriteWhileDue(pending, 1, 10.0, 60.0);
+
+            Assert.True(pending.Due(Vuid, 0, 70.0));
+        }
+
+        [Fact]
+        public void Echo_ResetsTheAttempts()
+        {
+            // a value the simulator takes, again and again (a switch flicked back and forth on the sender)
+            Pending pending = Create();
+            for (int round = 0; round < Pending.MAX_ATTEMPTS + 2; round++)
+            {
+                double now = 10.0 + round * 10.0;
+                Assert.True(pending.Due(Vuid, 1, now));
+                pending.Written(Vuid, 1, now);
+                Assert.True(pending.IsEcho(Vuid, 1));
+            }
+        }
+
+        [Fact]
+        public void IgnoredValue_TakenLate_IsWrittenAgainWhenAskedLater()
+        {
+            // the simulator ends up holding the value: whatever changes it next, we may write it again
+            Pending pending = Create();
+            WriteWhileDue(pending, 1, 10.0, 60.0);
+
+            Assert.False(pending.IsEcho(Vuid, 1));
+            Assert.True(pending.Due(Vuid, 1, 80.0));
+        }
+
+        [Fact]
+        public void MovingLever_IsNeverGivenUp()
+        {
+            Pending pending = Create();
+            for (int step = 0; step < 20; step++)
+            {
+                double now = 10.0 + step * 3.0;
+                Assert.True(pending.Due(Vuid, step, now));
+                pending.Written(Vuid, step, now);
+            }
+        }
     }
 }

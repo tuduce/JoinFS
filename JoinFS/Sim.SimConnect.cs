@@ -577,6 +577,8 @@ namespace JoinFS
 
                             // set sim ID
                             obj.simId = objectId;
+                            // its ground and CG height are read afresh
+                            obj.GroundTracker.OnCreatedInSim();
                             // take control
                             obj.takeControl = true;
                             // reset object

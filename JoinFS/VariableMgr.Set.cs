@@ -75,6 +75,15 @@ namespace JoinFS
             readonly PendingWrites<string> pendingString8s;
 
             /// <summary>
+            /// The simulator ignored a value we wrote: say once which variable stops being written
+            /// </summary>
+            void LogIgnored(uint vuid, object value)
+            {
+                string name = variableMgr.definitions.TryGetValue(vuid, out Definition definition) ? definition.scName : vuid.ToString();
+                main.MonitorEvent("VARIABLE IGNORED - OBJECT:" + simId + " - " + name + " = " + value + " - not written again after " + PendingWrites<int>.MAX_ATTEMPTS + " writes without an echo");
+            }
+
+            /// <summary>
             /// Same integer value; a bitfield compares only its declared bits
             /// </summary>
             bool IntegersMatch(uint vuid, int a, int b)
@@ -207,9 +216,9 @@ namespace JoinFS
                 this.variableMgr = main.variableMgr;
                 this.simId = simId;
                 this.injected = injected;
-                pendingIntegers = new(IntegersMatch);
-                pendingFloats = new(FloatsMatch);
-                pendingString8s = new((vuid, a, b) => a == b);
+                pendingIntegers = new(IntegersMatch, (vuid, value) => LogIgnored(vuid, value));
+                pendingFloats = new(FloatsMatch, (vuid, value) => LogIgnored(vuid, value));
+                pendingString8s = new((vuid, a, b) => a == b, (vuid, value) => LogIgnored(vuid, value));
                 // for each file
                 foreach (var file in files)
                 {
@@ -600,7 +609,7 @@ namespace JoinFS
                             if (startTimes.ContainsKey(vuid) == false || startTimes[vuid] < main.ElapsedTime)
                             {
                                 // check if value is different, and not already written and on its way to the sim
-                                if ((integers.ContainsKey(vuid) == false || value != integers[vuid]) && pendingIntegers.InFlight(vuid, value, main.ElapsedTime) == false)
+                                if ((integers.ContainsKey(vuid) == false || value != integers[vuid]) && pendingIntegers.Due(vuid, value, main.ElapsedTime))
                                 {
                                     // check if sim connected
                                     if (main.sim != null && main.sim.Connected && simId != uint.MaxValue)
@@ -742,7 +751,7 @@ namespace JoinFS
                                 if (startTimes.ContainsKey(vuid) == false || startTimes[vuid] < main.ElapsedTime)
                                 {
                                     // check if value is different, and not already written and on its way to the sim
-                                    if ((floats.ContainsKey(vuid) == false || Math.Abs(value - floats[vuid]) > 0.001f) && pendingFloats.InFlight(vuid, value, main.ElapsedTime) == false)
+                                    if ((floats.ContainsKey(vuid) == false || Math.Abs(value - floats[vuid]) > 0.001f) && pendingFloats.Due(vuid, value, main.ElapsedTime))
                                     {
                                         // check if sim connected
                                         if (main.sim != null && main.sim.Connected && simId != uint.MaxValue)
@@ -853,7 +862,7 @@ namespace JoinFS
                                 if (startTimes.ContainsKey(vuid) == false || startTimes[vuid] < main.ElapsedTime)
                                 {
                                     // check if value is different, and not already written and on its way to the sim
-                                    if ((string8s.ContainsKey(vuid) == false || value != string8s[vuid]) && pendingString8s.InFlight(vuid, value, main.ElapsedTime) == false)
+                                    if ((string8s.ContainsKey(vuid) == false || value != string8s[vuid]) && pendingString8s.Due(vuid, value, main.ElapsedTime))
                                     {
                                         // check if sim connected
                                         if (main.sim != null && main.sim.Connected && simId != uint.MaxValue)
