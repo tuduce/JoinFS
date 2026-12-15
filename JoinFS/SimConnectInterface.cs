@@ -47,6 +47,16 @@ namespace JoinFS
         readonly HashSet<string> wrongThreadCallers = [];
 
         /// <summary>
+        /// Simulator variable name of each registered variable definition, for the log
+        /// </summary>
+        readonly Dictionary<Enum, string> variableNames = [];
+
+        /// <summary>
+        /// Readable name of a data definition: the variable's name, or the fixed definition's
+        /// </summary>
+        string DefinitionName(Enum def) => variableNames.TryGetValue(def, out string name) ? name : Sim.DefinitionToString((Sim.Definitions)def);
+
+        /// <summary>
         /// Signalled by SimConnect whenever messages are waiting; the sim thread waits on it
         /// </summary>
         readonly EventWaitHandle messageEvent = new(false, EventResetMode.AutoReset);
@@ -449,6 +459,7 @@ namespace JoinFS
                     sc.RegisterDataDefineStruct<Sim.IntegerStruct>(definition.scDefinition);
                     // add definition
                     sc.AddToDataDefinition(definition.scDefinition, definition.scName, definition.scUnits, SIMCONNECT_DATATYPE.INT32, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    variableNames[definition.scDefinition] = definition.scName;
                 }
                 catch (COMException ex)
                 {
@@ -477,6 +488,7 @@ namespace JoinFS
                 {
                     // add definition
                     sc.AddToDataDefinition(definition.scDefinition, definition.scName, definition.scUnits, SIMCONNECT_DATATYPE.FLOAT32, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    variableNames[definition.scDefinition] = definition.scName;
                     // register structure
                     sc.RegisterDataDefineStruct<Sim.FloatStruct>(definition.scDefinition);
                 }
@@ -509,6 +521,7 @@ namespace JoinFS
                     sc.RegisterDataDefineStruct<Sim.String8Struct>(definition.scDefinition);
                     // add definition
                     sc.AddToDataDefinition(definition.scDefinition, definition.scName, definition.scUnits, SIMCONNECT_DATATYPE.STRING8, 0.0f, SimConnect.SIMCONNECT_UNUSED);
+                    variableNames[definition.scDefinition] = definition.scName;
                 }
                 catch (COMException ex)
                 {
@@ -699,7 +712,7 @@ namespace JoinFS
             if (!OnOwnerThread(() => SetData(def, simId, data))) return;
             if ((Sim.Definitions)def != Sim.Definitions.OBJECT_VELOCITY)
             {
-                main.MonitorNetwork("SetData ID '" + simId + "' - Data '" + Sim.DefinitionToString((Sim.Definitions)def) + "'");
+                main.MonitorNetwork("SetData ID '" + simId + "' - Data '" + DefinitionName(def) + "'");
             }
 
             try

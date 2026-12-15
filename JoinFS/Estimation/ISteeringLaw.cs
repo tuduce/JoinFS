@@ -17,7 +17,11 @@ namespace JoinFS.Estimation
         /// <param name="sample">The newest sample the prediction was made from</param>
         /// <param name="measured">The object's position as last reported by the simulator</param>
         /// <param name="measuredAge">How long ago, in seconds, <paramref name="measured"/> was reported</param>
-        SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge);
+        /// <param name="groundHolds">The simulator rests the object on the ground by itself. While it reports
+        /// the object on the ground, a target below it is then not reached by placing the object there: the
+        /// simulator pushes it back out, every frame, and levels it. So the object is left where the
+        /// simulator rests it. False where JoinFS holds the height against the simulator.</param>
+        SteeringCommand Steer(in KinematicState target, in KinematicState sample, Sim.Pos measured, double measuredAge, bool groundHolds = false);
     }
 
     /// <summary>
