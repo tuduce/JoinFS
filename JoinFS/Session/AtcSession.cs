@@ -3,6 +3,7 @@ using JoinFS.Net;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace JoinFS
@@ -26,6 +27,13 @@ namespace JoinFS
     /// <param name="Letter"><c>A</c> to <c>Z</c>, or empty.</param>
     /// <param name="Text">The lines joined with <c>\n</c>, without other control characters, at most <see cref="AtcGateway.MaxAtisTextBytes"/>.</param>
     public sealed record AtcAtisText(string Callsign, string Letter, string Text);
+
+    /// <summary>One ATIS station of the session as it is shown (docs/ATC/atis-plan.md §4.4), of this node or another.</summary>
+    /// <param name="Callsign">The station's callsign, ending in <c>_ATIS</c>.</param>
+    /// <param name="FrequencyKhz">The station's frequency; 0 when none.</param>
+    /// <param name="Letter"><c>A</c> to <c>Z</c>; empty when none or when no text is held.</param>
+    /// <param name="Text">The lines joined with <c>\n</c>; empty when none or when no text is held.</param>
+    public sealed record AtcAtisEntry(string Callsign, int FrequencyKhz, string Letter, string Text);
 
     /// <summary>
     /// What <c>AtcGateway</c> sees of the mesh (docs/ATC/atc-fsd-plan.md §4.1): the stations of other nodes, and this
@@ -99,7 +107,8 @@ namespace JoinFS
 
     /// <summary>
     /// The station table of the session (docs/ATC/atc-fsd-plan.md §4.1, §4.5, D7): the stations the other nodes announced,
-    /// sending this node's own, expiry and the crossing-login rule of §4.6. A session part like <see cref="PeerTable"/>:
+    /// sending this node's own, expiry and the crossing-login rule of §4.6; and the ATIS texts that belong to those
+    /// stations (docs/ATC/atis-plan.md §4.4). A session part like <see cref="PeerTable"/>:
     /// it runs on the app thread and sends through <see cref="INetworkOutbox"/>.
     /// </summary>
     public sealed class AtcSession : IAtcMesh
@@ -112,6 +121,15 @@ namespace JoinFS
 
         /// <summary>Main station and ATIS.</summary>
         public const int Slots = 2;
+
+        /// <summary>This node repeats its ATIS text this often, seconds (atis-plan.md D7).</summary>
+        public const double AtisRepeatS = 30.0;
+
+        /// <summary>A text not heard for this long is dropped, seconds: two repeats and 5 s.</summary>
+        public const double AtisExpiryS = 65.0;
+
+        /// <summary>After an ATIS line in the event log, the next comes no sooner than this, seconds: a peer can change the list on every tick.</summary>
+        public const double AtisLogIntervalS = 5.0;
 
         sealed class Entry
         {
@@ -134,10 +152,19 @@ namespace JoinFS
         readonly HashSet<NodeId> members = new();
 
         readonly AtcStationInfo[] local = new AtcStationInfo[Slots];
-        /// <summary>Kept only: nothing sends or reads it before atis-plan.md stage 3.</summary>
         readonly AtcAtisText[] localAtis = new AtcAtisText[Slots];
         readonly List<Action> pending = new();
         double nextSend;
+
+        /// <summary>The texts the other nodes sent, whether or not their station is known.</summary>
+        readonly Dictionary<(NodeId Node, int Slot), (AtcAtisText Text, double LastHeard)> texts = new();
+        AtcAtisEntry[] atis = Array.Empty<AtcAtisEntry>();
+        double nextAtisSend;
+
+        /// <summary>What the event log last said of the ATIS stations of other nodes: callsign to letter.</summary>
+        Dictionary<string, string> logged = new();
+        int loggedVersion;
+        double nextAtisLog;
 
         /// <summary>How often the relay counters are written to the monitor when they changed, seconds.</summary>
         public const double CounterIntervalS = 60.0;
@@ -170,6 +197,15 @@ namespace JoinFS
 
         public IReadOnlyList<AtcRemoteStation> Stations => new List<AtcRemoteStation>(published.Values);
 
+        /// <summary>
+        /// The ATIS stations of the session, this node's included, sorted by callsign. A list that was read never changes:
+        /// a change puts a new one here and counts <see cref="AtisVersion"/> up.
+        /// </summary>
+        public IReadOnlyList<AtcAtisEntry> Atis => atis;
+
+        /// <summary>How often <see cref="Atis"/> was rebuilt.</summary>
+        public int AtisVersion { get; private set; }
+
         public bool CallsignInUse(string callsign)
         {
             foreach (Entry entry in table.Values)
@@ -196,6 +232,8 @@ namespace JoinFS
             {
                 Broadcast(Describe(slot, station, true));
                 nextSend = clock.Now + SendIntervalS;
+                // a text that came before the station was announced goes right after it
+                if (before == null) BroadcastAtis(slot);
             }
             else
             {
@@ -207,7 +245,32 @@ namespace JoinFS
 
         public void SetLocalAtis(int slot, AtcAtisText text)
         {
-            if (slot >= 0 && slot < Slots) localAtis[slot] = text;
+            if (slot < 0 || slot >= Slots || Equals(localAtis[slot], text)) return;
+            localAtis[slot] = text;
+            BroadcastAtis(slot);
+            RebuildAtis();
+        }
+
+        /// <summary>Is there a text of this node's announced station of <paramref name="slot"/> to send?</summary>
+        bool HasLocalAtis(int slot) => local[slot] != null && localAtis[slot] != null && localAtis[slot].Callsign == local[slot].Callsign;
+
+        void BroadcastAtis(int slot)
+        {
+            if (!HasLocalAtis(slot) || !session.Connected) return;
+            outbox.Broadcast(DescribeAtis(slot));
+            nextAtisSend = clock.Now + AtisRepeatS;
+        }
+
+        AtcAtis DescribeAtis(int slot)
+        {
+            AtcAtisText text = localAtis[slot];
+            return new AtcAtis
+            {
+                Slot = (byte)slot,
+                Letter = text.Letter.Length == 1 ? (byte)text.Letter[0] : (byte)0,
+                Callsign = text.Callsign,
+                Text = text.Text,
+            };
         }
 
         void Broadcast(AtcStation message)
@@ -240,6 +303,11 @@ namespace JoinFS
             {
                 if (local[slot] != null) outbox.SendTo(node, Describe(slot, local[slot], true));
             }
+            // the texts after the stations they belong to
+            for (int slot = 0; slot < Slots; slot++)
+            {
+                if (HasLocalAtis(slot)) outbox.SendTo(node, DescribeAtis(slot));
+            }
         }
 
         public void OnPeerLeft(NodeId node)
@@ -248,6 +316,7 @@ namespace JoinFS
             bool removed = false;
             for (int slot = 0; slot < Slots; slot++)
             {
+                texts.Remove((node, slot));
                 removed |= table.Remove((node, slot));
             }
             if (removed) Reconcile();
@@ -265,13 +334,14 @@ namespace JoinFS
             var key = (from, (int)message.Slot);
             if (!message.Online)
             {
+                texts.Remove(key);
                 if (table.Remove(key)) Reconcile();
                 return;
             }
             // the table feeds FSD lines: what a peer sends is checked here, never trusted
             if (!FsdCallsign.IsValidStation(message.Callsign) || message.Facility > (byte)FsdFacility.Centre) return;
 
-            int khz = message.Frequency >= FsdFrequency.MinKhz && message.Frequency <= FsdFrequency.MaxKhz ? (int)message.Frequency : 0;
+            int khz = CarriedKhz(message.Frequency);
             var station = new AtcRemoteStation(from, message.Slot, message.Callsign, Clean(message.Name), message.Rating,
                 (FsdFacility)message.Facility, message.Visibility, khz, Degrees(message.Latitude, 90.0), Degrees(message.Longitude, 180.0));
 
@@ -284,6 +354,9 @@ namespace JoinFS
             Reconcile();
         }
 
+        /// <summary>The frequency, or 0 (none) when FSD cannot carry it.</summary>
+        static int CarriedKhz(long khz) => khz >= FsdFrequency.MinKhz && khz <= FsdFrequency.MaxKhz ? (int)khz : 0;
+
         static double Degrees(double value, double limit) => double.IsFinite(value) ? Math.Clamp(value, -limit, limit) : 0.0;
 
         /// <summary>A name goes into a colon-separated line: control characters and colons become spaces.</summary>
@@ -293,6 +366,19 @@ namespace JoinFS
             var clean = new StringBuilder(text.Length);
             foreach (char c in text) clean.Append(c < ' ' || c == 0x7f || c == ':' ? ' ' : c);
             return clean.ToString();
+        }
+
+        public void Handle(in MessageMeta meta, in AtcAtis message)
+        {
+            NodeId from = meta.Sender;
+            if (from == session.LocalId || !members.Contains(from)) return;
+            if (message.Slot >= Slots) return;
+            // the text is shown to people: what a peer sends is checked here, never trusted
+            if (!FsdCallsign.IsValidStation(message.Callsign) || !AtcGateway.IsAtisCallsign(message.Callsign)) return;
+
+            string letter = message.Letter >= 'A' && message.Letter <= 'Z' ? ((char)message.Letter).ToString() : "";
+            texts[(from, message.Slot)] = (new AtcAtisText(message.Callsign, letter, AtisLines.Clean(message.Text)), clock.Now);
+            RebuildAtis();
         }
 
         public void Handle(in MessageMeta meta, in AtcRelay message)
@@ -421,8 +507,23 @@ namespace JoinFS
             }
             if (silent != null)
             {
-                foreach (var key in silent) table.Remove(key);
+                foreach (var key in silent)
+                {
+                    texts.Remove(key);
+                    table.Remove(key);
+                }
                 Reconcile();
+            }
+
+            List<(NodeId, int)> old = null;
+            foreach (var pair in texts)
+            {
+                if (now - pair.Value.LastHeard > AtisExpiryS) (old ??= new()).Add(pair.Key);
+            }
+            if (old != null)
+            {
+                foreach (var key in old) texts.Remove(key);
+                RebuildAtis();
             }
 
             if (now >= nextSend)
@@ -433,6 +534,14 @@ namespace JoinFS
                     if (local[slot] != null) Broadcast(Describe(slot, local[slot], true));
                 }
             }
+
+            if (now >= nextAtisSend)
+            {
+                nextAtisSend = now + AtisRepeatS;
+                for (int slot = 0; slot < Slots; slot++) BroadcastAtis(slot);
+            }
+
+            LogAtis();
 
             if (now >= nextCounterLog)
             {
@@ -480,6 +589,7 @@ namespace JoinFS
                 {
                     log.Event("ATC station " + ours.Callsign + " is also logged in on node " + other.Node + ", whose id is lower: that node keeps the callsign");
                     local[slot] = null;
+                    localAtis[slot] = null;
                     Broadcast(Describe(slot, ours, false));
                     int lostSlot = slot;
                     string callsign = ours.Callsign;
@@ -519,6 +629,72 @@ namespace JoinFS
                     pending.Add(() => StationGone?.Invoke(station));
                 }
             }
+            RebuildAtis();
+        }
+
+        // ------------------------------------------------------------------ the ATIS list
+
+        /// <summary>
+        /// Every <c>_ATIS</c> station of the published table and of this node, each with the text of the same node, slot and
+        /// callsign (atis-plan.md §4.4). Called after anything it is made of changed.
+        /// </summary>
+        void RebuildAtis()
+        {
+            var entries = new List<AtcAtisEntry>();
+            foreach (AtcRemoteStation station in published.Values)
+            {
+                if (!AtcGateway.IsAtisCallsign(station.Callsign)) continue;
+                AtcAtisText held = texts.TryGetValue((station.Node, station.Slot), out var heard) ? heard.Text : null;
+                entries.Add(Shown(station.Callsign, station.FrequencyKhz, held));
+            }
+            for (int slot = 0; slot < Slots; slot++)
+            {
+                AtcStationInfo ours = local[slot];
+                if (ours == null || !AtcGateway.IsAtisCallsign(ours.Callsign)) continue;
+                entries.Add(Shown(ours.Callsign, CarriedKhz(ours.FrequencyKhz), localAtis[slot]));
+            }
+            entries.Sort((a, b) => string.CompareOrdinal(a.Callsign, b.Callsign));
+
+            if (entries.SequenceEqual(atis)) return;
+            atis = entries.ToArray();
+            AtisVersion++;
+        }
+
+        static AtcAtisEntry Shown(string callsign, int khz, AtcAtisText held) =>
+            held != null && held.Callsign == callsign
+                ? new AtcAtisEntry(callsign, khz, held.Letter, held.Text)
+                : new AtcAtisEntry(callsign, khz, "", "");
+
+        /// <summary>
+        /// One line in the event log when an ATIS of another node comes, goes or gets a new letter. From <see cref="DoWork"/>,
+        /// so a station and its text that arrive together make one line. After a line it waits <see cref="AtisLogIntervalS"/>;
+        /// what changed and changed back in between makes no line.
+        /// </summary>
+        void LogAtis()
+        {
+            if (loggedVersion == AtisVersion || clock.Now < nextAtisLog) return;
+            loggedVersion = AtisVersion;
+
+            var seen = new Dictionary<string, string>();
+            void Line(string text)
+            {
+                log.Event(text);
+                nextAtisLog = clock.Now + AtisLogIntervalS;
+            }
+            foreach (AtcAtisEntry entry in atis)
+            {
+                // published holds other nodes' stations only
+                if (!published.ContainsKey(entry.Callsign)) continue;
+                seen[entry.Callsign] = entry.Letter;
+                string information = entry.Letter.Length > 0 ? "information " + entry.Letter : "no letter";
+                if (!logged.TryGetValue(entry.Callsign, out string before)) Line("ATIS " + entry.Callsign + " is on, " + information);
+                else if (before != entry.Letter) Line("ATIS " + entry.Callsign + ": " + information);
+            }
+            foreach (string callsign in logged.Keys)
+            {
+                if (!seen.ContainsKey(callsign)) Line("ATIS " + callsign + " is gone");
+            }
+            logged = seen;
         }
 
         static ulong Bits(NodeId id)

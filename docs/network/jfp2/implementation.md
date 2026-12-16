@@ -72,8 +72,7 @@ with the deviations from the plan):
 **Specified or reserved, not implemented** (the reservations are in `protocol.md` §10.2; the sketches
 in `design-future.md`): the Coalesced flag; the `Extended` class; name kinds 1 and 255; PositionV2; per-hop
 protection of datagrams (§11.3); Login and LoginFail over JFP2 (a login-required hub refuses a JFP2 join,
-open question R); a settings-form control for the IPv6 and JFP2-only settings; WeatherRequest and ShowOnRadar; sending
-and keeping AtcAtis (§9.10: the class is offered and read, stage 3 of `../../ATC/atis-plan.md` does the rest).
+open question R); a settings-form control for the IPv6 and JFP2-only settings; WeatherRequest and ShowOnRadar.
 
 **Not implemented and not specified here:** everything in `roadmap.md`.
 

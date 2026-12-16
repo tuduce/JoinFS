@@ -168,6 +168,10 @@ What `docs/network/jfp2/implementation.md` §5 asks of a new class, all in this 
   is held. The list is rebuilt when anything in it changes, and `AtisVersion` counts the rebuilds, so the webhook sees a change
   without comparing lists.
 - The event log gets one line when an ATIS of another node comes, goes or gets a new letter. That line is this stage's check.
+- Details (stage 3): the log compares the list with what it last said, from `DoWork`, and after a line not again for 5 s
+  (`AtisLogIntervalS`), so a peer that changes its letter on every tick cannot fill the log.
+  A station and its text of one tick make one line. A text is stored whether or not its station is known. The capture and
+  the table clean and cut a text with one class, `AtisLines` (`JoinFS/Atc/`).
 
 ### 4.5 `.atis` in the chat (stage 4)
 
@@ -360,9 +364,9 @@ developers have it: the channel opens with the text and goes with the ATIS.
 | 0 EuroScope answer | done, 2026-12-16 | Two instances on one PC, ATIS `ESDF_ATIS` (main `ESDF_TWR` on 118.100). The ATIS was announced: `#AAESDF_ATIS:SERVER:JB:0::7:100`, `%ESDF_ATIS:18110:4:0:7:56.26667:15.26500:0` (118.110 MHz, the ATIS frequency set in EuroScope, confirmed by the owner; facility 4 TWR, visibility 0, rating 7: an ATIS is known by its callsign only, as D4 has it). `$CQTEST_TWR:ESDF_ATIS:ATIS` was answered in the **`$CR` form**, in this order: `ATIS:V:UseAFV`, `ATIS:T:ESDF 161450Z 23008KT 7000 BKN006 08/07 Q1011 TEST`, `ATIS:Z:1900`, `ATIS:A:A`, `ATIS:E:5`. The letter comes after the text, and `E` counts every line, itself included. EuroScope answered a callsign its ATIS connection was never told of; whether it answers `SERVER` is stage 1's check. |
 | 1 Capture | done, 2026-12-16 | The capture is `AtcAtisCapture` (`JoinFS/Atc/`), one per `_ATIS` connection; the choices the plan did not settle are in §4.2, "Details (stage 1)". Deviation, agreed by the owner: one existing test changed, `TheKeepAlive_GoesToBothConnections` (its fake ATIS now answers the question first; same assertions), because it ticks past the 5 s after which §4.2 asks as the main station. Open: whether EuroScope answers `SERVER`, and whether its `NEWATIS`/`NEWINFO` come after the new text is ready (else the poll brings it within 60 s): the check in §5. |
 | 2 Wire | done, 2026-12-16 | Nothing sends the class. Deviations: §4.3's largest payload corrected to 1,018 (two 2-byte prefixes); `protocol.md` also updated in its introduction and §10.2; its §9.10 already states the repeat and drop rules of §4.4, so `implementation.md` §2 lists them as not implemented (stage 3 removes that). The codec reads a letter outside `A` to `Z` as none; it does not check one it writes. |
-| 3 ATIS table | open | From stage 2: remove "sending and keeping AtcAtis" from `docs/network/jfp2/implementation.md` §2. |
-| 4 `.atis` | open | |
-| 5 Webhook | open | |
+| 3 ATIS table | done, 2026-12-16 | Deviations: after an ATIS line the event log waits 5 s before the next (§4.4, "Details (stage 3)"; the review's finding); the capture's line cleaning moved to `AtisLines`, shared with the table, its behaviour unchanged. The check in §5 is open. |
+| 4 `.atis` | open | From stage 3, what a peer's text can still hold: up to about 1,000 lines (empty ones count), and Unicode format characters such as U+202E, which reverses the direction (D6 removes control characters only; chat messages of peers hold them too). Decide how the chat shows those. |
+| 5 Webhook | open | From stage 3: `AtisVersion` can move on every tick (a peer that changes its letter), so §4.6's one request at a time is the only limit on how often the list is sent. |
 
 Rules for a session (as in `atc-fsd-plan.md` §6):
 1. Start from the stage's prompt in §8 and read what it lists, nothing more.

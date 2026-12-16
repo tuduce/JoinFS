@@ -1,6 +1,4 @@
 using System;
-using System.Linq;
-using System.Text;
 using JoinFS.Fsd;
 
 namespace JoinFS
@@ -29,10 +27,7 @@ namespace JoinFS
         long nextPollMs = long.MinValue;
 
         string letter = "";
-        readonly StringBuilder text = new StringBuilder();
-        int lines;
-        int textBytes;
-        bool cut;
+        readonly AtisLines lines = new();
 
         bool cutLogged;
         bool silentLogged;
@@ -86,7 +81,7 @@ namespace JoinFS
                     letter = said.Length == 1 && said[0] >= 'A' && said[0] <= 'Z' ? said : "";
                     break;
                 case 'T':
-                    Add(reply.Value);
+                    lines.Add(reply.Value);
                     break;
                 case 'E':
                     Complete();
@@ -101,10 +96,7 @@ namespace JoinFS
             answerTo = null;
             deadlineMs = nowMs + AtcGateway.AtisAnswerTimeoutMs;
             letter = "";
-            text.Clear();
-            lines = 0;
-            textBytes = 0;
-            cut = false;
+            lines.Clear();
             send(FsdQuery.Query(asker, callsign, "ATIS").ToLine().ToString());
         }
 
@@ -129,32 +121,19 @@ namespace JoinFS
             }
         }
 
-        /// <summary>A line of the text. The first that does not fit ends it: whole lines only (D8).</summary>
-        void Add(string value)
-        {
-            string clean = value.Any(char.IsControl) ? new string(value.Where(c => !char.IsControl(c)).ToArray()) : value;
-            int size = Encoding.UTF8.GetByteCount(clean) + (lines > 0 ? 1 : 0);
-            cut |= textBytes + size > AtcGateway.MaxAtisTextBytes;
-            if (cut) return;
-            if (lines > 0) text.Append('\n');
-            text.Append(clean);
-            textBytes += size;
-            lines++;
-        }
-
         void Complete()
         {
             askedAs = null;
-            string count = lines + (lines == 1 ? " line" : " lines");
-            if (cut && !cutLogged)
+            string count = lines.Count + (lines.Count == 1 ? " line" : " lines");
+            if (lines.Cut && !cutLogged)
             {
                 cutLogged = true;
                 log("ATIS " + callsign + ": the text is over " + AtcGateway.MaxAtisTextBytes + " bytes, cut to " + count);
             }
             // no letter and no line is no answer
-            if (letter.Length == 0 && text.Length == 0) return;
+            if (letter.Length == 0 && lines.IsEmpty) return;
 
-            var result = new AtcAtisText(callsign, letter, text.ToString());
+            var result = new AtcAtisText(callsign, letter, lines.ToString());
             if (result == last) return;
             last = result;
             changed(result);
