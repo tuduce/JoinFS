@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace JoinFS.Fsd
 {
@@ -65,6 +66,46 @@ namespace JoinFS.Fsd
             fields[2] = Type;
             Payload.CopyTo(fields, 3);
             return new FsdLine(IsResponse ? FsdVerb.ClientResponse : FsdVerb.ClientQuery, fields);
+        }
+    }
+
+    /// <summary>
+    /// One line of an answer to a <c>$CQ</c> <c>ATIS</c> query, in either form clients use:
+    /// <c>$CRKSAN_ATIS:JBU325:ATIS:T:text</c> or <c>#TMKSAN_ATIS:JBU325:ATIS T text</c>. The types are <c>A</c> the letter,
+    /// <c>T</c> one line of text, <c>E</c> the end (with the number of lines sent, itself included), <c>Z</c> the logoff
+    /// time and <c>V</c> the voice server. The value keeps its colons.
+    /// </summary>
+    public sealed class FsdAtisReply
+    {
+        const string TextPrefix = "ATIS ";
+
+        public string From { get; set; } = "";
+        public string To { get; set; } = "";
+        public char Type { get; set; }
+        public string Value { get; set; } = "";
+
+        public static bool TryParse(FsdLine line, out FsdAtisReply reply)
+        {
+            reply = null;
+            string type, value;
+            if (line.Verb == FsdVerb.ClientResponse && line.Field(2) == "ATIS")
+            {
+                type = line.Field(3);
+                value = line.Fields.Count > 4 ? string.Join(":", line.Fields.Skip(4)) : "";
+            }
+            else if (line.Verb == FsdVerb.TextMessage && line.Field(2).StartsWith(TextPrefix, StringComparison.Ordinal))
+            {
+                string[] parts = line.Field(2).Substring(TextPrefix.Length).Split(' ', 2);
+                type = parts[0];
+                value = parts.Length > 1 ? parts[1] : "";
+            }
+            else
+            {
+                return false;
+            }
+            if (type.Length != 1 || "ATEZV".IndexOf(type[0]) < 0) return false;
+            reply = new FsdAtisReply { From = line.Field(0), To = line.Field(1), Type = type[0], Value = value };
+            return true;
         }
     }
 

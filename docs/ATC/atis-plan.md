@@ -1,6 +1,6 @@
 # ATIS for pilots and TeamSpeak: design and plan
 
-**Status:** decisions taken with the owner on 2026-12-16 (§3); no code written. Branch: `atc-improvements`.
+**Status:** decisions taken with the owner on 2026-12-16 (§3); where the stages stand is in §6. Branch: `atc-improvements`.
 
 A controller's ATIS (`LSZH_ATIS`, the second EuroScope connection of `atc-fsd-plan.md` stage 10) reaches every node of the
 session with its letter and text. A pilot reads it in the chat with `.atis LSZH`. The hub's webhook gives the list of ATIS
@@ -107,6 +107,10 @@ arrives after the text.
 - The result is `AtcAtisText(string Callsign, string Letter, string Text)`: the letter `A` to `Z` or empty; the lines joined
   with `\n`, control characters removed, cut after the last whole line that fits in 1,000 UTF-8 bytes (the event log says so
   once per station, R6). It is a record, so equality tells a change.
+- Details (stage 1): any answer line, `Z` or `V` included, counts as an answer, so no fallback follows it. The lines of one
+  answer go to one recipient: an answer to `SERVER` that comes late, during the question as the main station, is not mixed
+  with the other. A line with a control character is no FSD line; it is cleaned of them and read only as an answer. With two
+  `_ATIS` stations on one instance only the one of slot 1 is asked.
 - On a change: `IAtcMesh.SetLocalAtis(slot, text)`, and the event log says "ATIS `LSZH_ATIS`: information B, 5 lines". An
   answer with no letter and no line is no answer.
 
@@ -354,7 +358,7 @@ developers have it: the channel opens with the text and goes with the ATIS.
 | Stage | State | Notes |
 |---|---|---|
 | 0 EuroScope answer | done, 2026-12-16 | Two instances on one PC, ATIS `ESDF_ATIS` (main `ESDF_TWR` on 118.100). The ATIS was announced: `#AAESDF_ATIS:SERVER:JB:0::7:100`, `%ESDF_ATIS:18110:4:0:7:56.26667:15.26500:0` (118.110 MHz, the ATIS frequency set in EuroScope, confirmed by the owner; facility 4 TWR, visibility 0, rating 7: an ATIS is known by its callsign only, as D4 has it). `$CQTEST_TWR:ESDF_ATIS:ATIS` was answered in the **`$CR` form**, in this order: `ATIS:V:UseAFV`, `ATIS:T:ESDF 161450Z 23008KT 7000 BKN006 08/07 Q1011 TEST`, `ATIS:Z:1900`, `ATIS:A:A`, `ATIS:E:5`. The letter comes after the text, and `E` counts every line, itself included. EuroScope answered a callsign its ATIS connection was never told of; whether it answers `SERVER` is stage 1's check. |
-| 1 Capture | open | Stage 0 is done: the `$CR` form is confirmed, the `#TM` form stays in for other clients. |
+| 1 Capture | done, 2026-12-16 | The capture is `AtcAtisCapture` (`JoinFS/Atc/`), one per `_ATIS` connection; the choices the plan did not settle are in §4.2, "Details (stage 1)". Deviation, agreed by the owner: one existing test changed, `TheKeepAlive_GoesToBothConnections` (its fake ATIS now answers the question first; same assertions), because it ticks past the 5 s after which §4.2 asks as the main station. Open: whether EuroScope answers `SERVER`, and whether its `NEWATIS`/`NEWINFO` come after the new text is ready (else the poll brings it within 60 s): the check in §5. |
 | 2 Wire | open | |
 | 3 ATIS table | open | |
 | 4 `.atis` | open | |

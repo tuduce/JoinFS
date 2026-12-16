@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using JoinFS.Fsd;
 
@@ -39,6 +40,15 @@ namespace JoinFS
         /// <summary>FSD lines are bytes of one code page; Latin-1 keeps every byte the client sent.</summary>
         public static readonly Encoding Wire = Encoding.Latin1;
 
+        /// <summary>How often the local ATIS is asked for its text again, ms: a text changed without a new letter.</summary>
+        public const long AtisPollIntervalMs = 60000;
+
+        /// <summary>How long an <c>ATIS</c> question stays open, ms.</summary>
+        public const long AtisAnswerTimeoutMs = 5000;
+
+        /// <summary>The longest ATIS text, UTF-8 bytes (atis-plan.md D8).</summary>
+        public const int MaxAtisTextBytes = 1000;
+
         /// <summary>How often the client gets the position of each remote station again, ms (a client sends its own <c>%</c> every 15 s).</summary>
         public const long RemotePositionIntervalMs = 15000;
 
@@ -49,6 +59,8 @@ namespace JoinFS
             public Client(IFsdConnection connection) { Connection = connection; }
             public IFsdConnection Connection { get; }
             public bool IsStation { get; set; }
+            /// <summary>Set for a station whose callsign ends in <c>_ATIS</c>.</summary>
+            public AtcAtisCapture Capture { get; set; }
         }
 
         readonly Action<string> log;
@@ -63,6 +75,8 @@ namespace JoinFS
         long nextHeartbeatMs = long.MinValue;
         long nextRemotePositionMs = long.MinValue;
         bool shutdown;
+        /// <summary>The time of the last <see cref="Tick"/>.</summary>
+        long lastTickMs;
 
         /// <param name="log">Where monitor and log lines go (<c>Main.MonitorEvent</c>).</param>
         /// <param name="traffic">The aircraft of the session (stage 4); null serves none.</param>
@@ -93,6 +107,12 @@ namespace JoinFS
         AtcStationInfo StationOf(Client client) => client == main ? Station : client == atis ? AtisStation : null;
 
         Client OtherOf(Client client) => client == main ? atis : client == atis ? main : null;
+
+        /// <summary>The capture, if <paramref name="client"/> is the local ATIS: slot 1, or slot 0 for an ATIS logged in alone.</summary>
+        AtcAtisCapture CaptureOf(Client client) => client == (atis ?? main) ? client.Capture : null;
+
+        AtcAtisCapture NewCapture(Client client, int slot, string callsign, string mainCallsign) =>
+            new AtcAtisCapture(callsign, mainCallsign, client.Connection.Send, log, text => mesh?.SetLocalAtis(slot, text));
 
         /// <summary>How many connections are open, logged in or not.</summary>
         public int ConnectionCount => clients.Count;
@@ -134,6 +154,8 @@ namespace JoinFS
             {
                 // garbage from a client that is logged in is ignored; before the login it ends the connection
                 if (!client.IsStation) Refuse(client, null, "not an FSD line");
+                // an ATIS text line with a tab in it is still its text (D6: control characters are removed)
+                else if (FsdLine.TryParse(string.Concat(text.Where(c => !FsdLine.IsControl(c))), out line)) CaptureOf(client)?.Collect(line);
                 return;
             }
 
@@ -168,6 +190,8 @@ namespace JoinFS
                     Amend(client, line);
                     break;
                 default:
+                    // an answer to this gateway's own ATIS question goes nowhere else
+                    if (CaptureOf(client)?.Collect(line) == true) break;
                     if (line.To == Server)
                     {
                         if (line.Verb == FsdVerb.Ping || line.Verb == FsdVerb.ClientQuery) AnswerServer(client, line);
@@ -175,6 +199,8 @@ namespace JoinFS
                     else
                     {
                         Route(client, line, text);
+                        // a new letter: ask for the text
+                        if (line.Verb == FsdVerb.ClientQuery && line.Field(2) is "NEWATIS" or "NEWINFO") CaptureOf(client)?.Ask(lastTickMs);
                     }
                     break;
             }
@@ -183,6 +209,7 @@ namespace JoinFS
         /// <summary>Called from <c>Main.DoWork</c>.</summary>
         public void Tick(long nowMs)
         {
+            lastTickMs = nowMs;
             if (main == null)
             {
                 nextHeartbeatMs = long.MinValue;
@@ -202,6 +229,9 @@ namespace JoinFS
                 Send(main, new FsdLine("#DL", Server, "*", "0", "0"));
                 if (atis != null) Send(atis, new FsdLine("#DL", Server, "*", "0", "0"));
             }
+
+            Client local = atis ?? main;
+            if (local.Capture != null && StationOf(local).PositionKnown) local.Capture.Tick(nowMs);
 
             // traffic goes to a logged-in client only (§4.7)
             Client station = main;
@@ -280,6 +310,7 @@ namespace JoinFS
             feed?.Reset();
             told.Clear();
             Station = new AtcStationInfo(add.Callsign, add.RealName, add.Rating, FsdFacility.Observer, 0, 0, 0, 0, false);
+            if (IsAtisCallsign(add.Callsign)) client.Capture = NewCapture(client, 0, add.Callsign, null);
             log("ATC station " + add.Callsign + " logged in");
 
             Welcome(client, Station);
@@ -300,6 +331,7 @@ namespace JoinFS
             client.IsStation = true;
             atis = client;
             AtisStation = new AtcStationInfo(add.Callsign, add.RealName, add.Rating, FsdFacility.Observer, 0, 0, 0, 0, false);
+            client.Capture = NewCapture(client, 1, add.Callsign, Station.Callsign);
             log("ATC station " + add.Callsign + " logged in (ATIS of " + Station.Callsign + ")");
             Welcome(client, AtisStation);
         }
@@ -338,6 +370,7 @@ namespace JoinFS
             };
             if (slot == 0) Station = after; else AtisStation = after;
             mesh?.SetLocalStation(slot, after);
+            if (!before.PositionKnown) CaptureOf(client)?.Ask(lastTickMs);
 
             if (!before.PositionKnown || before.FrequencyKhz != frequency || before.Facility != position.Facility)
             {

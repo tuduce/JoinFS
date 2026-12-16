@@ -20,6 +20,14 @@ namespace JoinFS
         int FrequencyKhz, double Latitude, double Longitude);
 
     /// <summary>
+    /// What an ATIS station says (docs/ATC/atis-plan.md §4.2). A record, so equality tells a change.
+    /// </summary>
+    /// <param name="Callsign">The station's callsign.</param>
+    /// <param name="Letter"><c>A</c> to <c>Z</c>, or empty.</param>
+    /// <param name="Text">The lines joined with <c>\n</c>, without other control characters, at most <see cref="AtcGateway.MaxAtisTextBytes"/>.</param>
+    public sealed record AtcAtisText(string Callsign, string Letter, string Text);
+
+    /// <summary>
     /// What <c>AtcGateway</c> sees of the mesh (docs/ATC/atc-fsd-plan.md §4.1): the stations of other nodes, and this
     /// node's own station handed over. Everything runs on the app thread; the events come from <see cref="AtcSession.DoWork"/>,
     /// never from inside a call the gateway makes, so a handler may call back into the mesh.
@@ -34,6 +42,9 @@ namespace JoinFS
 
         /// <summary>This node's station of <paramref name="slot"/> changed; null: it logged off. Announced once its client sent its first <c>%</c>.</summary>
         void SetLocalStation(int slot, AtcStationInfo station);
+
+        /// <summary>The ATIS text of this node's station of <paramref name="slot"/> changed. It ends with the station.</summary>
+        void SetLocalAtis(int slot, AtcAtisText text);
 
         /// <summary>A station came online or changed.</summary>
         event Action<AtcRemoteStation> StationChanged;
@@ -123,6 +134,8 @@ namespace JoinFS
         readonly HashSet<NodeId> members = new();
 
         readonly AtcStationInfo[] local = new AtcStationInfo[Slots];
+        /// <summary>Kept only: nothing sends or reads it before atis-plan.md stage 3.</summary>
+        readonly AtcAtisText[] localAtis = new AtcAtisText[Slots];
         readonly List<Action> pending = new();
         double nextSend;
 
@@ -171,6 +184,7 @@ namespace JoinFS
         public void SetLocalStation(int slot, AtcStationInfo station)
         {
             if (slot < 0 || slot >= Slots) return;
+            if (station == null) localAtis[slot] = null;
             // a station is announced from its first %, when its facility, frequency and position are real
             if (station != null && !station.PositionKnown) station = null;
 
@@ -189,6 +203,11 @@ namespace JoinFS
                 Broadcast(Describe(slot, before, false));
             }
             Reconcile();
+        }
+
+        public void SetLocalAtis(int slot, AtcAtisText text)
+        {
+            if (slot >= 0 && slot < Slots) localAtis[slot] = text;
         }
 
         void Broadcast(AtcStation message)

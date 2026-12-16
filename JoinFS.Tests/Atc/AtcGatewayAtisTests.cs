@@ -327,6 +327,7 @@ namespace JoinFS.Tests.Atc
         public void TheKeepAlive_GoesToBothConnections()
         {
             FakeFsdConnection atis = LogInAtis();
+            gateway.OnLine(atis, "$CREDDM_ATIS:SERVER:ATIS:E:1"); // answers the question for its text (atis-plan.md §4.2)
             main.Clear();
             atis.Clear();
 
