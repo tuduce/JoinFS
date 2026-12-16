@@ -138,7 +138,8 @@ From the design or the spec, all known, none silent:
 9. **ICAO type and airline are cut to 8 bytes** by `IdentityV1Codec` (the JFP2 limit, `docs/network/jfp2/protocol.md` 9.7). Real designators fit.
    Old FS2024 recordings keep SimConnect's raw `ATC MODEL` string there (for example `ATCCOM.AC_MODEL TIGER MOTH.0.tex`), which becomes
    `ATCCOM.A`. Whether model matching ever got a usable hint from the long string is unchecked; if it did, the importer should clean the
-   string instead (`Sim.SimConnect.cs` `ResolveObjectInfoType` strips the same junk from live objects).
+   string instead (`AtcModelText.Clean` strips the same junk from live objects; it lives in `JoinFS`, so the standalone importer would need
+   its own copy or a home both can reach).
 10. **`convert` lives in the app** (`JoinFS -convert`), not in the `jfs2` tool as design section 8 says: it was built while the importer still
     lived in the app. The importer is standalone now, so it could move.
 11. Done: the WinForms recorder, which showed no damage warnings and offered no recovery, went with the WinForms UI.
