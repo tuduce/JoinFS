@@ -40,7 +40,7 @@ namespace JoinFS.Tests.Jfp2
             "07 04 CB 00 71 01 E0 17";
 
         /// <summary>The profile of the build this Hello was taken from: <see cref="Jfp2Profile.Default"/> before the ATC classes were appended.</summary>
-        internal static readonly Jfp2Profile Edition2Profile = Jfp2Profile.Default.Without(MessageClasses.AtcStation).Without(MessageClasses.AtcRelay);
+        internal static readonly Jfp2Profile Edition2Profile = AtcHelloGoldenTests.AtcProfile.Without(MessageClasses.AtcStation).Without(MessageClasses.AtcRelay);
 
         static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", ""));
 

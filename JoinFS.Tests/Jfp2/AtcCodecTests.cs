@@ -8,7 +8,8 @@ using Xunit;
 
 namespace JoinFS.Tests.Jfp2
 {
-    // The codecs of AtcStation (23) and AtcRelay (24): docs/network/jfp2/protocol.md §9.9, plan stage 6 of atc-fsd.
+    // The codecs of AtcStation (23), AtcRelay (24) and AtcAtis (25): docs/network/jfp2/protocol.md §9.9 and §9.10,
+    // plan stage 6 of atc-fsd and stage 2 of atis.
     public class AtcCodecTests
     {
         static AtcStation Station() => new()
@@ -143,8 +144,86 @@ namespace JoinFS.Tests.Jfp2
             Assert.True(Encoding.UTF8.GetByteCount(back.Line) <= AtcRelayV1Codec.LineLimit);
         }
 
+        static AtcAtis Atis() => new() { Slot = 1, Letter = (byte)'B', Callsign = "LSZH_ATIS", Text = "RWY 14\nQNH 1013" };
+
+        /// <summary>The bytes of protocol.md Appendix A.20, written there from §9.10 before the codec.</summary>
+        const string AtisHex = "01 42 09 00 4C 53 5A 48 5F 41 54 49 53 0F 00 52 57 59 20 31 34 0A 51 4E 48 20 31 30 31 33";
+
         [Fact]
-        public void DefaultProfile_CarriesTheAtcClassesWithTheseCodecs_LastAndAsPlainClasses()
+        public void AtcAtis_HasTheLayoutOfTheSpecification()
+        {
+            var codec = new AtcAtisV1Codec();
+            byte[] buffer = new byte[AtcAtisV1Codec.MaxSize];
+            int written = codec.Encode(Atis(), buffer);
+
+            Assert.Equal(AtisHex.Replace(" ", ""), Convert.ToHexString(buffer.AsSpan(0, written)));
+
+            AtcAtis back = codec.Decode(Convert.FromHexString(AtisHex.Replace(" ", "")));
+            Assert.Equal((1, (byte)'B', "LSZH_ATIS", "RWY 14\nQNH 1013"), ((int)back.Slot, back.Letter, back.Callsign, back.Text));
+        }
+
+        [Fact]
+        public void AtcAtis_WithALetterOnly_AndNoLetter_RoundTrip()
+        {
+            var codec = new AtcAtisV1Codec();
+            byte[] buffer = new byte[AtcAtisV1Codec.MaxSize];
+            var sent = new AtcAtis { Slot = 0, Letter = 0, Callsign = "LSZH_ATIS", Text = "" };
+            AtcAtis back = codec.Decode(buffer.AsSpan(0, codec.Encode(sent, buffer)));
+
+            Assert.Equal(((byte)0, "LSZH_ATIS", ""), (back.Letter, back.Callsign, back.Text));
+        }
+
+        /// <summary>A letter is <c>A</c> to <c>Z</c>; a reader takes any other value as none (§9.10).</summary>
+        [Theory]
+        [InlineData((byte)'A', (byte)'A')]
+        [InlineData((byte)'Z', (byte)'Z')]
+        [InlineData((byte)'@', (byte)0)]
+        [InlineData((byte)'[', (byte)0)]
+        [InlineData((byte)'a', (byte)0)]
+        [InlineData((byte)0xFF, (byte)0)]
+        public void AtcAtis_ReadsAnyOtherLetterAsNone(byte onTheWire, byte read)
+        {
+            var codec = new AtcAtisV1Codec();
+            byte[] buffer = new byte[AtcAtisV1Codec.MaxSize];
+            int written = codec.Encode(Atis(), buffer);
+            buffer[1] = onTheWire;
+
+            Assert.Equal(read, codec.Decode(buffer.AsSpan(0, written)).Letter);
+        }
+
+        [Fact]
+        public void AtcAtis_LongStrings_AreCutToTheirLimits()
+        {
+            var codec = new AtcAtisV1Codec();
+            static AtcAtis With(Func<int, string> text) => new()
+            {
+                Callsign = text(AtcAtisV1Codec.CallsignLimit), Text = text(AtcAtisV1Codec.TextLimit),
+            };
+            byte[] buffer = new byte[4096];
+
+            Assert.Equal(1018, AtcAtisV1Codec.MaxSize);
+            Assert.Equal(AtcAtisV1Codec.MaxSize, codec.Encode(With(LongText.Ascii), buffer));
+
+            AtcAtis sent = With(LongText.Over);
+            AtcAtis back = codec.Decode(buffer.AsSpan(0, codec.Encode(sent, buffer)));
+
+            LongText.AssertCut(sent.Callsign, AtcAtisV1Codec.CallsignLimit, back.Callsign);
+            LongText.AssertCut(sent.Text, AtcAtisV1Codec.TextLimit, back.Text);
+        }
+
+        [Fact]
+        public void DefaultProfile_CarriesTheAtisClass_LastAndNotGuaranteed()
+        {
+            ClassDescriptor<AtcAtis> atis = Jfp2Profile.Default.ForKind<AtcAtis>(MessageKind.AtcAtis);
+
+            Assert.Equal((MessageClasses.AtcAtis, false, true), (atis.MessageClass, atis.Guaranteed, atis.SentAsIs));
+            Assert.IsType<AtcAtisV1Codec>(atis.Codec(1));
+            Assert.Equal(25, MessageClasses.AtcAtis);
+            Assert.Same(atis, Jfp2Profile.Default.Classes[^1]);
+        }
+
+        [Fact]
+        public void DefaultProfile_CarriesTheAtcClassesWithTheseCodecs_AsPlainClasses()
         {
             ClassDescriptor<AtcStation> station = Jfp2Profile.Default.ForKind<AtcStation>(MessageKind.AtcStation);
             ClassDescriptor<AtcRelay> relay = Jfp2Profile.Default.ForKind<AtcRelay>(MessageKind.AtcRelay);
@@ -154,7 +233,7 @@ namespace JoinFS.Tests.Jfp2
             Assert.IsType<AtcStationV1Codec>(station.Codec(1));
             Assert.IsType<AtcRelayV1Codec>(relay.Codec(1));
             Assert.Equal((23, 24), (MessageClasses.AtcStation, MessageClasses.AtcRelay));
-            Assert.Equal([MessageClasses.AtcStation, MessageClasses.AtcRelay], Jfp2Profile.Default.Classes.TakeLast(2).Select(c => c.MessageClass));
+            Assert.Equal([MessageClasses.AtcStation, MessageClasses.AtcRelay], Jfp2Profile.Default.Classes.TakeLast(3).Take(2).Select(c => c.MessageClass));
         }
     }
 }

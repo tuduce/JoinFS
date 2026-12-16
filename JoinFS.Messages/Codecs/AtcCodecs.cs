@@ -1,7 +1,7 @@
 using System;
 using System.Buffers.Binary;
 
-// docs/network/jfp2/protocol.md §9.9: the two classes of the ATC clients on the mesh.
+// docs/network/jfp2/protocol.md §9.9: the two classes of the ATC clients on the mesh; §9.10: the ATIS text.
 
 namespace JoinFS.Net.Jfp2.Codecs
 {
@@ -75,6 +75,45 @@ namespace JoinFS.Net.Jfp2.Codecs
         {
             int i = 0;
             return new AtcRelay { Line = WireText.ReadString(src, ref i) };
+        }
+    }
+
+    public sealed class AtcAtisV1Codec : ICodec<AtcAtis>
+    {
+        public byte MessageClass => MessageClasses.AtcAtis;
+        public byte SchemaVersion => 1;
+
+        // Byte limits of the string fields (UTF-8, without the length prefix; protocol.md §9.7)
+        public const int CallsignLimit = 12;
+        /// <summary>The sender cuts a longer text at whole lines; the codec's cut at a character is only a backstop.</summary>
+        public const int TextLimit = 1000;
+
+        /// <summary>Slot, Letter.</summary>
+        const int FixedSize = 2;
+
+        /// <summary>The largest payload: the fixed fields, then two strings at their limits with their prefixes.</summary>
+        public const int MaxSize = FixedSize + 2 * WireText.PrefixSize + CallsignLimit + TextLimit;
+
+        public int Encode(in AtcAtis v, Span<byte> dest)
+        {
+            int i = 0;
+            dest[i++] = v.Slot;
+            dest[i++] = v.Letter;
+            i += WireText.WriteString(dest[i..], v.Callsign, CallsignLimit);
+            i += WireText.WriteString(dest[i..], v.Text, TextLimit);
+            return i;
+        }
+
+        public AtcAtis Decode(ReadOnlySpan<byte> src)
+        {
+            int i = 0;
+            var v = new AtcAtis();
+            v.Slot = src[i++];
+            byte letter = src[i++];
+            v.Letter = letter is >= (byte)'A' and <= (byte)'Z' ? letter : (byte)0; // any other value is none (§9.10)
+            v.Callsign = WireText.ReadString(src, ref i);
+            v.Text = WireText.ReadString(src, ref i);
+            return v;
         }
     }
 }

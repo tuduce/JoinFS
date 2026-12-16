@@ -175,6 +175,8 @@ local JFP2_APP_CLASS = {
     [18] = "ObjectPosition", [19] = "RemoveObject", [20] = "PeerInfo", [21] = "CommsRequest", [22] = "NotesHistory",
     -- the ATC clients on the mesh (§9.9)
     [23] = "AtcStation", [24] = "AtcRelay",
+    -- the ATIS text of a controller station (§9.10)
+    [25] = "AtcAtis",
 }
 
 -- Capability bits (docs/network/jfp2/protocol.md §5.6)
@@ -829,6 +831,19 @@ local function decode_jfp2_atc_station_v1(tree, buffer, offset)
     end
 end
 
+-- AtcAtis (application class 25, §9.10): Slot u8, Letter u8, Callsign, Text (lines separated by \n)
+local function decode_jfp2_atc_atis_v1(tree, buffer, offset)
+    if buffer:len() < offset + 2 then return end
+    local slot = buffer(offset, 1):uint()
+    tree:add(buffer(offset, 1), "Slot: " .. slot .. " (" .. (({ [0] = "main station", [1] = "ATIS" })[slot] or "unknown") .. ")"); offset = offset + 1
+    local letter = buffer(offset, 1):uint()
+    tree:add(buffer(offset, 1), "Letter: " .. ((letter >= 65 and letter <= 90) and string.char(letter) or "none") .. " (" .. letter .. ")"); offset = offset + 1
+    for _, label in ipairs({ "Callsign", "Text" }) do
+        local s; s, offset = read_jfp2_string(buffer, offset)
+        tree:add(buffer(), label .. ": " .. (s:gsub("\n", " | ")))
+    end
+end
+
 -- NotesHistory (application class 22, §9.8): Scope u8, UserCount u16, then per user Guid, Nickname, Callsign, NoteCount u16 and
 -- per note NoteId u32, Age f32, Channel u16, Text. Larger than a datagram, so it travels in segments (§7.5): only a message
 -- of one segment, or the first segment of several, starts at the Scope; a later segment is a piece of the middle and shows as bytes.
@@ -1202,6 +1217,8 @@ local function decode_jfp2_application(tree, buffer, offset, class, segmentIndex
     elseif name == "AtcRelay" then
         local s = read_jfp2_string(buffer, offset)
         tree:add(buffer(offset, len - offset), "Line: " .. s)
+    elseif name == "AtcAtis" then
+        decode_jfp2_atc_atis_v1(tree, buffer, offset)
     elseif name == "NotesHistory" then
         decode_jfp2_notes_history_v1(tree, buffer, offset, segmentIndex or 0, segmentCount or 1)
     elseif name == "RemoveObject" and len >= offset + 4 then

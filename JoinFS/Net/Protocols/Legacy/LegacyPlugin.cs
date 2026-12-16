@@ -61,10 +61,10 @@ namespace JoinFS.Net.Legacy
 
         /// <summary>
         /// Everything, to every node it has a legacy link with - except Identity, which legacy carries inline in positions,
-        /// and the two ATC kinds, which the frozen wire does not have (JFP2 only, docs/ATC/atc-fsd-plan.md D6).
+        /// and the three ATC kinds, which the frozen wire does not have (JFP2 only, docs/ATC/atc-fsd-plan.md D6, atis-plan.md D1).
         /// </summary>
         public bool CanCarry(NodeId peer, MessageKind kind) =>
-            kind != MessageKind.Identity && kind != MessageKind.AtcStation && kind != MessageKind.AtcRelay
+            kind != MessageKind.Identity && kind != MessageKind.AtcStation && kind != MessageKind.AtcRelay && kind != MessageKind.AtcAtis
             && !(host.Peers.TryGet(peer, out Peer known) && !known.LegacyLink);
 
         public void Tick() => reliability.Tick();

@@ -13,6 +13,7 @@ namespace JoinFS.Tests.Jfp2
     /// The exact bytes of the Hello after stage 6 of atc-fsd (docs/network/jfp2/protocol.md Appendix A.19): the Hello of
     /// <see cref="Edition2HelloGoldenTests"/> with the offers of AtcStation (23) and AtcRelay (24) appended after
     /// NotesHistory, so two more offers and nothing else. The earlier golden stays as it is, as the rule of A.18 says.
+    /// The class AtcAtis came after it, so this Hello is built from the profile without it (A.20 has its own golden).
     /// NEVER change these bytes to make a test pass.
     /// </summary>
     public class AtcHelloGoldenTests
@@ -38,6 +39,9 @@ namespace JoinFS.Tests.Jfp2
             "13 06 20 01 0D B8 00 00 00 00 00 00 00 00 00 00 00 01 E0 17" +
             "07 04 CB 00 71 01 E0 17";
 
+        /// <summary>What the build of these bytes speaks: today's profile without the class added since.</summary>
+        internal static readonly Jfp2Profile AtcProfile = Jfp2Profile.Default.Without(MessageClasses.AtcAtis);
+
         static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", ""));
 
         static readonly IPEndPoint[] Candidates = [IPEndPoint.Parse("[2001:db8::1]:6112"), IPEndPoint.Parse("203.0.113.1:6112")];
@@ -54,8 +58,8 @@ namespace JoinFS.Tests.Jfp2
         static HandshakeMessage Hello() => new()
         {
             ProtoMajorMin = 2, ProtoMajorMax = 2, SelfAssignedId = 0x1234,
-            Capabilities = Jfp2Profile.Default.Capabilities,
-            Offers = [.. Jfp2Profile.Default.Offers],
+            Capabilities = AtcProfile.Capabilities,
+            Offers = [.. AtcProfile.Offers],
             Names = [NodeId.FromLegacy(0xCB007101, 6112, 20), NodeId.ReadFrom(Bytes("0211223344556677"))],
             Build = "26.6.0 JoinFS-FS2024",
             Candidates = [.. Candidates],
@@ -71,7 +75,7 @@ namespace JoinFS.Tests.Jfp2
             byte[] datagram = Bytes(HelloHex);
             Assert.True(Envelope.TryReadFrom(datagram, out _, out int header, out _));
             HandshakeMessage hello = HandshakeMessage.Deserialize(datagram.AsSpan(header));
-            Assert.Equal(Jfp2Profile.Default.Offers.Count, hello.Offers.Count);
+            Assert.Equal(AtcProfile.Offers.Count, hello.Offers.Count);
             Assert.Equal(32, hello.Offers.Count);
             Assert.Equal(Candidates, hello.Candidates);
             Assert.Empty(hello.Extensions);
@@ -82,7 +86,7 @@ namespace JoinFS.Tests.Jfp2
         {
             // an older build reads the first 30 offers as before and skips the two it does not know (§5.3)
             IReadOnlyList<SchemaOffer> before = Edition2HelloGoldenTests.Edition2Profile.Offers;
-            IReadOnlyList<SchemaOffer> now = Jfp2Profile.Default.Offers;
+            IReadOnlyList<SchemaOffer> now = AtcProfile.Offers;
             Assert.Equal(before.Take(before.Count - 7), now.Take(before.Count - 7)); // up to NotesHistory, the last application offer
             Assert.Equal([MessageClasses.AtcStation, MessageClasses.AtcRelay], now.Skip(before.Count - 7).Take(2).Select(o => o.MessageClass));
             Assert.All(now.Skip(before.Count - 7).Take(2), o => Assert.True(!o.Internal && o.MinVersion == 1 && o.MaxVersion == 1));

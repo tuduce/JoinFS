@@ -471,6 +471,7 @@ namespace JoinFS.Tests.Net
                 Callsign = Text(AtcStationV1Codec.CallsignLimit), Name = Text(AtcStationV1Codec.NameLimit),
             }, false);
             from.Core.SendTo(to.Id, new AtcRelay { Line = Text(AtcRelayV1Codec.LineLimit) }, true);
+            from.Core.SendTo(to.Id, new AtcAtis { Slot = 1, Letter = (byte)'Z', Callsign = Text(AtcAtisV1Codec.CallsignLimit), Text = Text(AtcAtisV1Codec.TextLimit) }, false);
             var entries = new List<VariableEntry>();
             for (uint vuid = 1; vuid <= 10; vuid++)
             {
@@ -589,6 +590,7 @@ namespace JoinFS.Tests.Net
                 [MessageClasses.PeerInfo] = PeerInfoV1Codec.MaxSize,
                 [MessageClasses.AtcStation] = AtcStationV1Codec.MaxSize,
                 [MessageClasses.AtcRelay] = AtcRelayV1Codec.MaxSize,
+                [MessageClasses.AtcAtis] = AtcAtisV1Codec.MaxSize,
             };
             foreach (ClassDescriptor c in Jfp2Profile.Default.Classes)
             {

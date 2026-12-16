@@ -131,7 +131,7 @@ guaranteed; JFP2 only (`LegacyPlugin.CanCarry` says no, as for 23 and 24). The c
 | Callsign | string | at most 12 bytes: the station's callsign |
 | Text | string | at most 1,000 bytes; lines separated by `\n` (0x0A); empty when the station answered with a letter only |
 
-The payload is at most 2 + 2 prefixes + 12 + 1,000 = 1,016 bytes, inside the 1,200-byte datagram with every header.
+The payload is at most 2 + 2 prefixes (of 2 bytes) + 12 + 1,000 = 1,018 bytes, inside the 1,200-byte datagram with every header.
 
 What `docs/network/jfp2/implementation.md` §5 asks of a new class, all in this stage:
 - `MessageClasses.AtcAtis = 25`, the `MessageKind`, `IMessageHandler`, the descriptor appended to `Jfp2Profile.Default`, the
@@ -359,8 +359,8 @@ developers have it: the channel opens with the text and goes with the ATIS.
 |---|---|---|
 | 0 EuroScope answer | done, 2026-12-16 | Two instances on one PC, ATIS `ESDF_ATIS` (main `ESDF_TWR` on 118.100). The ATIS was announced: `#AAESDF_ATIS:SERVER:JB:0::7:100`, `%ESDF_ATIS:18110:4:0:7:56.26667:15.26500:0` (118.110 MHz, the ATIS frequency set in EuroScope, confirmed by the owner; facility 4 TWR, visibility 0, rating 7: an ATIS is known by its callsign only, as D4 has it). `$CQTEST_TWR:ESDF_ATIS:ATIS` was answered in the **`$CR` form**, in this order: `ATIS:V:UseAFV`, `ATIS:T:ESDF 161450Z 23008KT 7000 BKN006 08/07 Q1011 TEST`, `ATIS:Z:1900`, `ATIS:A:A`, `ATIS:E:5`. The letter comes after the text, and `E` counts every line, itself included. EuroScope answered a callsign its ATIS connection was never told of; whether it answers `SERVER` is stage 1's check. |
 | 1 Capture | done, 2026-12-16 | The capture is `AtcAtisCapture` (`JoinFS/Atc/`), one per `_ATIS` connection; the choices the plan did not settle are in §4.2, "Details (stage 1)". Deviation, agreed by the owner: one existing test changed, `TheKeepAlive_GoesToBothConnections` (its fake ATIS now answers the question first; same assertions), because it ticks past the 5 s after which §4.2 asks as the main station. Open: whether EuroScope answers `SERVER`, and whether its `NEWATIS`/`NEWINFO` come after the new text is ready (else the poll brings it within 60 s): the check in §5. |
-| 2 Wire | open | |
-| 3 ATIS table | open | |
+| 2 Wire | done, 2026-12-16 | Nothing sends the class. Deviations: §4.3's largest payload corrected to 1,018 (two 2-byte prefixes); `protocol.md` also updated in its introduction and §10.2; its §9.10 already states the repeat and drop rules of §4.4, so `implementation.md` §2 lists them as not implemented (stage 3 removes that). The codec reads a letter outside `A` to `Z` as none; it does not check one it writes. |
+| 3 ATIS table | open | From stage 2: remove "sending and keeping AtcAtis" from `docs/network/jfp2/implementation.md` §2. |
 | 4 `.atis` | open | |
 | 5 Webhook | open | |
 
