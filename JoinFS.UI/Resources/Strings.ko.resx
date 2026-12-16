@@ -12,6 +12,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name=".atis [airport or callsign] - Show an ATIS of the session" xml:space="preserve">
+    <value>.atis [공항 또는 호출 부호] - 세션의 ATIS 표시</value>
+  </data>
   <data name=".help - Show the command list" xml:space="preserve">
     <value>.help - 명령 목록 표시</value>
   </data>
@@ -107,6 +110,9 @@
   </data>
   <data name="At least 2 characters." xml:space="preserve">
     <value>2자 이상.</value>
+  </data>
+  <data name="ATIS in the session:" xml:space="preserve">
+    <value>세션의 ATIS:</value>
   </data>
   <data name="Attribute" xml:space="preserve">
     <value>속성</value>
@@ -237,11 +243,23 @@
   <data name="Create Your Own Mesh" xml:space="preserve">
     <value>나만의 메시 만들기</value>
   </data>
+  <data name="information {0}" xml:space="preserve">
+    <value>정보 {0}</value>
+  </data>
   <data name="Join a hub" xml:space="preserve">
     <value>허브 참가</value>
   </data>
   <data name="A hub brings pilots together. Pick one and press Connect, or double-click it. JoinFS connects to your simulator, scans its aircraft models and then joins the hub." xml:space="preserve">
     <value>허브는 조종사들이 모이는 곳입니다. 하나를 선택하고 연결을 누르거나 더블클릭하세요. JoinFS는 시뮬레이터에 연결하고, 항공기 모델을 검색한 다음 허브에 참가합니다.</value>
+  </data>
+  <data name="No ATIS for {0} in the session." xml:space="preserve">
+    <value>세션에 {0}의 ATIS가 없습니다.</value>
+  </data>
+  <data name="No ATIS in the session." xml:space="preserve">
+    <value>세션에 ATIS가 없습니다.</value>
+  </data>
+  <data name="No ATIS {0} in the session." xml:space="preserve">
+    <value>세션에 {0} ATIS가 없습니다.</value>
   </data>
   <data name="No online hub found yet. It can take a few seconds. You can also skip this and join one later." xml:space="preserve">
     <value>아직 온라인 허브를 찾지 못했습니다. 몇 초 걸릴 수 있습니다. 이 단계를 건너뛰고 나중에 참가할 수도 있습니다.</value>
@@ -1095,6 +1113,9 @@
   <data name="{0} models known." xml:space="preserve">
     <value>알려진 모델 {0}개.</value>
   </data>
+  <data name="{0} more lines not shown" xml:space="preserve">
+    <value>{0}줄 더 있으나 표시하지 않음</value>
+  </data>
   <data name="{0} requires a password to join." xml:space="preserve">
     <value>{0}에 참가하려면 비밀번호가 필요합니다.</value>
   </data>
@@ -1295,5 +1316,8 @@
   </data>
   <data name="The installer could not be started. The log says why." xml:space="preserve">
     <value>설치 프로그램을 시작할 수 없습니다. 이유는 로그에 있습니다.</value>
+  </data>
+  <data name="{0}: no ATIS text received" xml:space="preserve">
+    <value>{0}: 받은 ATIS 내용이 없습니다</value>
   </data>
 </root>

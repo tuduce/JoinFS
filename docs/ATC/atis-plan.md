@@ -195,6 +195,10 @@ kept for an hour like those of `.help`:
 Without a letter the header has no "information B"; without a frequency it has no frequency. `.help` gets the line
 `.atis [airport or callsign] - Show an ATIS of the session`. The new strings go into `JoinFS.UI/Resources/Strings.resx` and its
 eight translations.
+- Details (stage 4): what of a text is shown is `AtisQuery.Lines`, since a peer's text can hold up to about 1,000 lines and
+  Unicode format characters: format characters (U+202E reverses the direction) and line and paragraph separators are removed,
+  blank lines are left out, and at most 30 lines of one station are shown, then `12 more lines not shown`. A text with no
+  line left is shown as none received. The table keeps the text as it is.
 
 ### 4.6 The webhook format (stage 5): the contract for the TeamSpeak tool
 
@@ -365,8 +369,8 @@ developers have it: the channel opens with the text and goes with the ATIS.
 | 1 Capture | done, 2026-12-16 | The capture is `AtcAtisCapture` (`JoinFS/Atc/`), one per `_ATIS` connection; the choices the plan did not settle are in §4.2, "Details (stage 1)". Deviation, agreed by the owner: one existing test changed, `TheKeepAlive_GoesToBothConnections` (its fake ATIS now answers the question first; same assertions), because it ticks past the 5 s after which §4.2 asks as the main station. Open: whether EuroScope answers `SERVER`, and whether its `NEWATIS`/`NEWINFO` come after the new text is ready (else the poll brings it within 60 s): the check in §5. |
 | 2 Wire | done, 2026-12-16 | Nothing sends the class. Deviations: §4.3's largest payload corrected to 1,018 (two 2-byte prefixes); `protocol.md` also updated in its introduction and §10.2; its §9.10 already states the repeat and drop rules of §4.4, so `implementation.md` §2 lists them as not implemented (stage 3 removes that). The codec reads a letter outside `A` to `Z` as none; it does not check one it writes. |
 | 3 ATIS table | done, 2026-12-16 | Deviations: after an ATIS line the event log waits 5 s before the next (§4.4, "Details (stage 3)"; the review's finding); the capture's line cleaning moved to `AtisLines`, shared with the table, its behaviour unchanged. The check in §5 is open. |
-| 4 `.atis` | open | From stage 3, what a peer's text can still hold: up to about 1,000 lines (empty ones count), and Unicode format characters such as U+202E, which reverses the direction (D6 removes control characters only; chat messages of peers hold them too). Decide how the chat shows those. |
-| 5 Webhook | open | From stage 3: `AtisVersion` can move on every tick (a peer that changes its letter), so §4.6's one request at a time is the only limit on how often the list is sent. |
+| 4 `.atis` | done, 2026-12-16 | Deviation from §4.5's "each line of the text": blank lines and format characters are left out and a text is cut at 30 lines (§4.5, "Details (stage 4)"), which settles stage 3's note on what a peer's text can hold. `.atis` also shows the ATIS of an ignored pilot: the list does not say whose a station is, and the plan does not ask for it. The check in §5 is open. |
+| 5 Webhook | open | From stage 3: `AtisVersion` can move on every tick (a peer that changes its letter), so §4.6's one request at a time is the only limit on how often the list is sent. From stage 4: the line rules of §4.5 are the chat's only; the table's text still has blank lines and format characters. |
 
 Rules for a session (as in `atc-fsd-plan.md` §6):
 1. Start from the stage's prompt in §8 and read what it lists, nothing more.

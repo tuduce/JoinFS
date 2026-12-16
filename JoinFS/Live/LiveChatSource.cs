@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using JoinFS.Fsd;
 using JoinFS.UI.Localization;
 using JoinFS.UI.Models;
 using JoinFS.UI.Services;
@@ -104,20 +106,99 @@ namespace JoinFS.Live
         }
 
         /// <summary>
-        /// A line that starts with "." asks JoinFS, not the session. The only command is help.
+        /// A line that starts with "." asks JoinFS, not the session: <c>.help</c> and <c>.atis</c>.
         /// </summary>
         void Command(string text)
         {
-            double now = main.ElapsedTime;
+            string[] words = text.Split(' ', 2);
             if (text.Equals(".help", StringComparison.OrdinalIgnoreCase))
             {
-                commandLines.Add(new ChatMessage("", Loc.T("Command list:"), Time: now, IsLocal: true));
-                commandLines.Add(new ChatMessage("", Loc.T(".help - Show the command list"), Time: now + 0.001, IsLocal: true));
+                Answer([
+                    Loc.T("Command list:"),
+                    Loc.T(".help - Show the command list"),
+                    Loc.T(".atis [airport or callsign] - Show an ATIS of the session"),
+                ]);
+            }
+            else if (words[0].Equals(".atis", StringComparison.OrdinalIgnoreCase))
+            {
+                Answer(Atis(words.Length > 1 ? words[1] : ""));
             }
             else
             {
-                commandLines.Add(new ChatMessage("", Loc.F("Unknown command, '{0}'", text), Time: now, IsLocal: true));
+                Answer([Loc.F("Unknown command, '{0}'", text)]);
             }
+        }
+
+        /// <summary>Adds lines of JoinFS's own. Each gets a time of its own, which keeps them in this order.</summary>
+        void Answer(IReadOnlyList<string> lines)
+        {
+            double now = main.ElapsedTime;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                commandLines.Add(new ChatMessage("", lines[i], Time: now + i * 0.000001, IsLocal: true));
+            }
+        }
+
+        /// <summary>
+        /// The answer to <c>.atis</c> (docs/ATC/atis-plan.md §4.5): without an argument one line per station, else each station
+        /// that matches with its text.
+        /// </summary>
+        List<string> Atis(string argument)
+        {
+            IReadOnlyList<AtcAtisEntry> atis;
+            lock (main.conch)
+            {
+                atis = main.network.Atc.Atis;
+            }
+
+            string wanted = AtisQuery.Normalize(argument);
+            IReadOnlyList<AtcAtisEntry> found = AtisQuery.Find(atis, wanted);
+            List<string> lines = [];
+            if (wanted.Length == 0)
+            {
+                lines.Add(found.Count == 0 ? Loc.T("No ATIS in the session.") : Loc.T("ATIS in the session:"));
+                foreach (AtcAtisEntry entry in found)
+                {
+                    lines.Add(Header(entry));
+                }
+                return lines;
+            }
+
+            if (found.Count == 0)
+            {
+                lines.Add(AtisQuery.IsAirport(wanted) ? Loc.F("No ATIS for {0} in the session.", wanted) : Loc.F("No ATIS {0} in the session.", wanted));
+            }
+            foreach (AtcAtisEntry entry in found)
+            {
+                IReadOnlyList<string> text = AtisQuery.Lines(entry.Text);
+                if (text.Count == 0)
+                {
+                    lines.Add(Loc.F("{0}: no ATIS text received", Header(entry)));
+                    continue;
+                }
+                lines.Add(Header(entry));
+                lines.AddRange(text.Take(AtisQuery.MaxLines));
+                if (text.Count > AtisQuery.MaxLines)
+                {
+                    lines.Add(Loc.F("{0} more lines not shown", text.Count - AtisQuery.MaxLines));
+                }
+            }
+            return lines;
+        }
+
+        /// <summary>"LSZH_ATIS 128.525 information B", without what the station does not have.</summary>
+        static string Header(AtcAtisEntry entry)
+        {
+            string header = entry.Callsign;
+            if (entry.FrequencyKhz > 0)
+            {
+                header += " " + FsdFrequency.ToMegahertz(entry.FrequencyKhz);
+            }
+            if (entry.Letter.Length > 0)
+            {
+                header += " " + Loc.F("information {0}", entry.Letter);
+            }
+            return header;
         }
 
         public bool HasUnread
