@@ -2,6 +2,9 @@
 
 - **A new installer that keeps JoinFS up to date.** Setup asks whether to install JoinFS just for you or for everyone on this PC, and shows the license to accept. It removes the older JoinFS for you and keeps your settings. If needed, it also installs Microsoft .NET 10. From now on, JoinFS tells you when a new version is out and downloads it. Click "Install" and JoinFS closes, updates itself and starts again.
 
+- **Read the ATIS in the chat.** Type `.atis LSZH` to read the frequency, information letter and text of the ATIS at an airport, or `.atis` to see which ATIS stations are in your session. The controller, you and the hub or relay in between all need this version; otherwise you may see "no ATIS text received".
+- **ATIS on the hub's webhook.** A CONSOLE hub started with `--comswebhookuri` now also sends the list of the session's ATIS stations, for example to a tool that opens a voice channel for each ATIS frequency. **If you receive this webhook:** a request body now has either `comsupdate` or `atisupdate`, so ignore a body without `comsupdate` if you only want the COM frequencies. The hub must run this version, and so must the hubs and relays between it and the controller. `Old-Readme.txt` in the CONSOLE package describes both bodies.
+
 ## Bug Fixes
 
 - **Other aircraft move properly on the ground.** Since 26.8, other pilots' aircraft could bounce on the tarmac, move in steps on a sloping runway, and stay stuck to the runway for some seconds after take-off. Tail-draggers sometimes sat level instead of on their tail wheel. JoinFS now shows the wheels as high above your ground as the other pilot's wheels are above theirs, so taxiing, take-off and landing look the way they are flown. Helicopters on buildings and platforms stay where they are. This applies to MSFS, FSX and P3D; X-Plane will follow.

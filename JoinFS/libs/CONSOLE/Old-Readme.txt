@@ -52,8 +52,12 @@ Usage: dotnet JoinFS-CONSOLE.dll [options]
   --tcas                 Enable TCAS in X-Plane to allow map support. Aircraft will be acquired by the plugin which may interfere with other plugins.
   --quit                 Terminate all instances of JoinFS currently running on this machine.
   --help                 Show usage details.
-  --comswebhookuri <uri> Send a webhook when COM1 or COM2 changes on any connected aircraft. The payload is a JSON object {"comsupdate":[{"callsign":"...","nickname":"...","com1":"...","com2":"..."}]}.
-  --comswebhookmethod    HTTP method used for the COM webhook (POST|PUT|PATCH|GET). Default is PUT.
+  --comswebhookuri <uri> Send webhooks to this URI, as JSON. A body has exactly one of two keys, so a receiver must ignore a body without the key it knows.
+                         When COM1 or COM2 changes on any connected aircraft: {"comsupdate":[{"callsign":"...","nickname":"...","com1":"...","com2":"..."}]}
+                         The complete list of the session's ATIS stations, when it changes and again every 5 minutes (empty when there is none):
+                         {"atisupdate":[{"callsign":"LSZH_ATIS","frequency":"128.525","letter":"B","text":"..."}]}
+                         "letter" and "text" are empty when not known; the lines of "text" are separated by \n. Every JoinFS in between, this one included, must be current.
+  --comswebhookmethod    HTTP method used for the webhook (POST|PUT|PATCH|GET). Default is PUT. GET sends no body, so the ATIS list is not sent.
   --websocket            Enable the WebSocket server. Clients can subscribe to real-time aircraft data updates at ws://<host>:<port>/ws/
   --websocketport <port> Port for the WebSocket server (default 8765). Change this to avoid conflicts with other services on the same host.
   --websocketlog         Log WebSocket client connect/disconnect events and webhook calls to the monitor log. Disabled by default.

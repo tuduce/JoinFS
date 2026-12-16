@@ -252,6 +252,10 @@ it. With the method `GET` no body is sent at all, so the list cannot be carried:
   body.
 - With `GET`, one line in the log at start says that the ATIS list is not sent.
 - The help text of `--comswebhookuri` and `JoinFS/libs/CONSOLE/Old-Readme.txt` describe both bodies.
+- Details (stage 5): the 300 s are counted from the last body, whether it was a change or a repeat. The one-at-a-time rule is
+  `LatestBodySender`, beside the feed, so that the tests see it. `comsupdate` is sent as before, each request on its own. A failed
+  request is not tried again: the next change or repeat makes it good. A request that hangs holds the next back for at most
+  `HttpClient`'s 100 s.
 
 ## 5. Stages
 
@@ -370,7 +374,7 @@ developers have it: the channel opens with the text and goes with the ATIS.
 | 2 Wire | done, 2026-12-16 | Nothing sends the class. Deviations: §4.3's largest payload corrected to 1,018 (two 2-byte prefixes); `protocol.md` also updated in its introduction and §10.2; its §9.10 already states the repeat and drop rules of §4.4, so `implementation.md` §2 lists them as not implemented (stage 3 removes that). The codec reads a letter outside `A` to `Z` as none; it does not check one it writes. |
 | 3 ATIS table | done, 2026-12-16 | Deviations: after an ATIS line the event log waits 5 s before the next (§4.4, "Details (stage 3)"; the review's finding); the capture's line cleaning moved to `AtisLines`, shared with the table, its behaviour unchanged. The check in §5 is open. |
 | 4 `.atis` | done, 2026-12-16 | Deviation from §4.5's "each line of the text": blank lines and format characters are left out and a text is cut at 30 lines (§4.5, "Details (stage 4)"), which settles stage 3's note on what a peer's text can hold. `.atis` also shows the ATIS of an ignored pilot: the list does not say whose a station is, and the plan does not ask for it. The check in §5 is open. |
-| 5 Webhook | open | From stage 3: `AtisVersion` can move on every tick (a peer that changes its letter), so §4.6's one request at a time is the only limit on how often the list is sent. From stage 4: the line rules of §4.5 are the chat's only; the table's text still has blank lines and format characters. |
+| 5 Webhook | done, 2026-12-16 | From stage 3: `AtisVersion` can move on every tick (a peer that changes its letter), so §4.6's one request at a time is the only limit on how often the list is sent. From stage 4: the line rules of §4.5 are the chat's only; the table's text still has blank lines and format characters. Deviations: the one-at-a-time rule is `LatestBodySender` beside the feed, not code in `WebhookService`, so that the tests see it; the release notes are in `Release-26.9.md` (26.9 is not tagged yet). Choices the plan did not settle are in §4.6, "Details (stage 5)". Tried on one PC with a CONSOLE build made for x64, the fake client and a local listener: the ATIS came as two bodies (without text, then with it) and left as the empty list; the 300 s repeat was not waited for. The check in §5 is open, and so is giving §4.6 to the TeamSpeak tool's developers before this ships (R3). |
 
 Rules for a session (as in `atc-fsd-plan.md` §6):
 1. Start from the stage's prompt in §8 and read what it lists, nothing more.
