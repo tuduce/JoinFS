@@ -7,8 +7,9 @@ using Newtonsoft.Json;
 namespace JoinFS
 {
     /// <summary>
-    /// The <c>atisupdate</c> body of the webhook (docs/ATC/atis-plan.md §4.6): the complete list of the session's ATIS
-    /// stations, and when to send it. The format is a contract with the TeamSpeak tool: a test pins it byte for byte.
+    /// The ATIS body of the webhook (docs/ATC/atis-plan.md §4.6): a <c>comsupdate</c> that lists every ATIS station of the
+    /// session with <c>"online": true</c>, and the stations gone since the last body with <c>"online": false</c>; and when to
+    /// send it. The format is a contract with the TeamSpeak tool: a test pins it byte for byte.
     /// Plain code; <c>WebhookService</c> calls it on the app thread and does the sending.
     /// </summary>
     sealed class AtisWebhookFeed
@@ -16,9 +17,12 @@ namespace JoinFS
         /// <summary>After this long without a body, the list is sent again.</summary>
         public const double RepeatS = 300.0;
 
+        sealed record Station(string Callsign, string Com1, string Text);
+
         int version = -1;
-        // a hub that has just started and knows no ATIS has nothing to say before its first repeat
-        string last = Serialize(Array.Empty<AtcAtisEntry>());
+        // the stations of the last body that were online; a hub that has just started and knows no ATIS has nothing to say
+        // before its first repeat
+        IReadOnlyList<Station> last = [];
         double? nextRepeat;
 
         /// <summary>The body to send now, or null.</summary>
@@ -29,24 +33,30 @@ namespace JoinFS
             if (!repeat && atisVersion == version) return null;
             version = atisVersion;
 
-            string body = Serialize(atis);
-            if (!repeat && body == last) return null;
-            last = body;
+            // the formatter of comsupdate, so a pilot tuned to the ATIS and the ATIS give the same text
+            List<Station> online = atis.Where(entry => entry.FrequencyKhz != 0)
+                .Select(entry => new Station(entry.Callsign, WebhookService.FormatFreq(entry.FrequencyKhz / 1000f), entry.Text))
+                .ToList();
+            if (!repeat && online.SequenceEqual(last)) return null;
+
+            // gone: no longer listed, or listed without a frequency; sent once, as last sent
+            var gone = last.Where(station => !online.Any(o => o.Callsign == station.Callsign));
+            string body = JsonConvert.SerializeObject(new
+            {
+                comsupdate = online.Select(station => Entry(station, true)).Concat(gone.Select(station => Entry(station, false)))
+            });
+            last = online;
             nextRepeat = nowSeconds + RepeatS;
             return body;
         }
 
-        static string Serialize(IReadOnlyList<AtcAtisEntry> atis) => JsonConvert.SerializeObject(new
+        static object Entry(Station station, bool online) => new
         {
-            atisupdate = atis.Where(entry => entry.FrequencyKhz != 0).Select(entry => new
-            {
-                callsign = entry.Callsign,
-                // the formatter of comsupdate, so a pilot tuned to the ATIS and the ATIS give the same text
-                frequency = WebhookService.FormatFreq(entry.FrequencyKhz / 1000f),
-                letter = entry.Letter,
-                text = entry.Text
-            })
-        });
+            callsign = station.Callsign,
+            com1 = station.Com1,
+            text = station.Text,
+            online
+        };
     }
 
     /// <summary>
