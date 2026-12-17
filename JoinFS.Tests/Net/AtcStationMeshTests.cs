@@ -86,6 +86,7 @@ namespace JoinFS.Tests.Net
                     var (meta, message) = Node.Received[received];
                     if (message is AtcStation station) Session.Handle(meta, station);
                     else if (message is AtcRelay relay) Session.Handle(meta, relay);
+                    else if (message is AtcAtis atis) Session.Handle(meta, atis);
                 }
                 Session.DoWork();
                 Gateway.Tick((long)(nowSeconds * 1000));
@@ -105,9 +106,10 @@ namespace JoinFS.Tests.Net
             }
 
             /// <param name="relayedFrom">A controller this one cannot reach directly: they meet through the hub.</param>
-            public Controller Join(string ip, Controller? relayedFrom = null)
+            /// <param name="profile">The classes of the node's build; a pilot is a node on which no client ever logs in.</param>
+            public Controller Join(string ip, Controller? relayedFrom = null, Jfp2Profile? profile = null)
             {
-                TestNode node = Mesh.Add(ip, 6112, new Jfp2Plugin());
+                TestNode node = Mesh.Add(ip, 6112, profile == null ? new Jfp2Plugin() : new Jfp2Plugin(profile: profile));
                 if (relayedFrom != null) Mesh.Partition(node, relayedFrom.Node);
                 node.Core.Mesh.JoinOverJfp2(Hub.EndPoint, 0);
                 var controller = new Controller(Mesh, node);
@@ -337,6 +339,67 @@ namespace JoinFS.Tests.Net
             Assert.Empty(Lines(carlas));
             Assert.Equal(2, sam.Session.Dropped(AtcRelayDrop.UnknownSender));
             Assert.Equal(1, carla.Session.Dropped(AtcRelayDrop.UnknownSender));
+        }
+
+        // ---- the story of atis-plan.md stage 3
+
+        /// <summary>Ben's two connections, and the ATIS client's answer to the question the gateway asks it.</summary>
+        static FakeFsdConnection BensAtis(Controller ben)
+        {
+            ben.LogIn("EDDM_TWR", "Ben", 118_700);
+            FakeFsdConnection atis = ben.LogIn("EDDM_ATIS", "Ben", 128_525);
+            Answer(ben, atis, "B", "EDDM 161450Z 23008KT", "RWY 26: ILS");
+            return atis;
+        }
+
+        static void Answer(Controller ben, FakeFsdConnection atis, string letter, params string[] lines)
+        {
+            foreach (string line in lines) ben.Gateway.OnLine(atis, "$CREDDM_ATIS:SERVER:ATIS:T:" + line);
+            ben.Gateway.OnLine(atis, "$CREDDM_ATIS:SERVER:ATIS:A:" + letter);
+            ben.Gateway.OnLine(atis, "$CREDDM_ATIS:SERVER:ATIS:E:" + (lines.Length + 2));
+        }
+
+        [Fact]
+        public void APilot_HoldsBensAtis_FromTheMomentItIsOn_AndForgetsItWhenHeDisconnects()
+        {
+            var rig = new Rig();
+            Controller ben = rig.Join("192.0.2.3");
+            Controller pia = rig.Join("198.51.100.2", relayedFrom: ben);
+
+            FakeFsdConnection atis = BensAtis(ben);
+            rig.Run(2);
+            var expected = new AtcAtisEntry("EDDM_ATIS", 128_525, "B", "EDDM 161450Z 23008KT\nRWY 26: ILS");
+            Assert.Equal(expected, Assert.Single(pia.Session.Atis));
+
+            // one who joins now has it at once, long before the 30 s repeat
+            Controller paul = rig.Join("192.0.2.4");
+            Assert.Equal(expected, Assert.Single(paul.Session.Atis));
+
+            // a new letter: the gateway's poll of 60 s asks again
+            rig.Run(60);
+            Answer(ben, atis, "C", "EDDM 161550Z");
+            rig.Run(2);
+            Assert.Equal(("C", "EDDM 161550Z"), (pia.Session.Atis[0].Letter, pia.Session.Atis[0].Text));
+
+            ben.Gateway.OnLine(atis, "#DAEDDM_ATIS:1234567");
+            rig.Run(2);
+            Assert.Empty(pia.Session.Atis);
+            Assert.Empty(paul.Session.Atis);
+        }
+
+        [Fact]
+        public void APilotOnABuildWithoutTheClass_GetsTheStation_AndNoText()
+        {
+            var rig = new Rig();
+            Controller ben = rig.Join("192.0.2.3");
+            Controller old = rig.Join("198.51.100.2", profile: Jfp2Profile.Default.Without(MessageClasses.AtcAtis));
+
+            BensAtis(ben);
+            rig.Run(35); // with a repeat
+
+            Assert.DoesNotContain(old.Node.Received, r => r.Message is AtcAtis);
+            Assert.Equal(new AtcAtisEntry("EDDM_ATIS", 128_525, "", ""), Assert.Single(old.Session.Atis));
+            Assert.Equal(2, old.Session.Stations.Count);
         }
 
         [Fact]

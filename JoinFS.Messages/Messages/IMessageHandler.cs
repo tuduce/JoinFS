@@ -43,6 +43,7 @@ namespace JoinFS.Net
         // ATC clients
         void Handle(in MessageMeta meta, in AtcStation message) { }
         void Handle(in MessageMeta meta, in AtcRelay message) { }
+        void Handle(in MessageMeta meta, in AtcAtis message) { }
 
         // mesh
         void Handle(in MessageMeta meta, in JoinRequest message) { }

@@ -302,6 +302,40 @@ namespace JoinFS.Tests.Net
             Assert.Equal(0, Jfp2Of(a).GuaranteedPendingCount);
         }
 
+        /// <summary>
+        /// A build without the ATIS text class (atis stage 2) is not sent it, and it goes on getting the station of the
+        /// same node; legacy never carries it.
+        /// </summary>
+        [Fact]
+        public void AtcAtis_GoesOnlyToABuildThatHasIt_AndTheStationStillFlows()
+        {
+            var mesh = new TestMesh();
+            TestNode hub = Node(mesh, "203.0.113.1", Jfp2Profile.Default);
+            TestNode newer = Node(mesh, "198.51.100.2", Jfp2Profile.Default);
+            TestNode older = Node(mesh, "192.0.2.3", Jfp2Profile.Default.Without(MessageClasses.AtcAtis));
+            TestNode legacyOnly = mesh.Add("192.0.2.4", 6112, new LegacyPlugin());
+            hub.Core.Mesh.Create(false, 0, false, "");
+            foreach (TestNode node in new[] { newer, older, legacyOnly }) node.Core.Mesh.Join(hub.EndPoint, 0);
+            mesh.Run(25);
+
+            Assert.Equal("JFP2", hub.Core.Route(newer.Id, MessageKind.AtcAtis)!.Name);
+            Assert.Null(hub.Core.Route(older.Id, MessageKind.AtcAtis));
+            Assert.Null(hub.Core.Route(legacyOnly.Id, MessageKind.AtcAtis));
+            Assert.Null(older.Core.Route(hub.Id, MessageKind.AtcAtis));
+            Assert.Equal("JFP2", hub.Core.Route(older.Id, MessageKind.AtcStation)!.Name);
+
+            mesh.Network.Log.Clear();
+            hub.Core.Broadcast(Station(), false);
+            hub.Core.Broadcast(new AtcAtis { Slot = 0, Letter = (byte)'B', Callsign = "EDDM_ATIS", Text = "RWY 26L" }, false);
+            mesh.Run(2);
+
+            Assert.Equal("RWY 26L", Assert.Single(newer.Messages<AtcAtis>()).Text);
+            Assert.Empty(older.Messages<AtcAtis>());
+            Assert.Empty(legacyOnly.Messages<AtcAtis>());
+            Assert.Equal(0, Sent(mesh, hub, older, MessageClasses.AtcAtis));
+            Assert.Equal("Carla", Assert.Single(older.Messages<AtcStation>()).Name);
+        }
+
         // ------------------------------------------------ guaranteed ids through a translating relay (spec §4.4)
 
         /// <summary>

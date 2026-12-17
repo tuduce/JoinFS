@@ -17,7 +17,7 @@ MemberList, MemberAnnounce and MemberLeave (§5.10, §5.11); the choice between 
 (§5.12); RouteQuery and RouteAnswer and the bridge to nodes that speak legacy only (§5.13); endpoint
 candidates, IPv6 and the path of a link (§5.14); nodes with no IPv4 address and their alias (§5.15); the
 directory (§5.16); ObjectPosition, RemoveObject, PeerInfo, CommsRequest and NotesHistory (§9.4, §9.8);
-AtcStation and AtcRelay, the controllers' classes (§9.9);
+AtcStation and AtcRelay, the controllers' classes (§9.9); AtcAtis, a controller's ATIS text (§9.10);
 segments (§7.5) behind capability bit 0; name kind 2 (§4.3); the extension tags 4 and 5 (§5.4); schema
 version 2 of MemberList, MemberAnnounce and JoinResult.
 
@@ -246,7 +246,8 @@ internal partition, like any other class: a node sends them only on a session wh
 | 22 | NotesHistory | yes | Edition 2, 9.8 (may need segments, 7.5) |
 | 23 | AtcStation | no | Edition 2, 9.9 |
 | 24 | AtcRelay | yes | Edition 2, 9.9 |
-| 25–254 | — | | Unassigned. |
+| 25 | AtcAtis | no | Edition 2, 9.10 |
+| 26–254 | — | | Unassigned. |
 | 255 | Extended | | Reserved, never assigned. |
 
 A sender MUST send only classes the receiver offered and the session agreed (§5.5). A message of
@@ -1196,6 +1197,7 @@ fits the 1,100-byte payload ceiling (§3.6) by construction. A sender cuts per �
 | NotesHistory | 3 | per user 18 + 2 prefixes, Nickname 32, Callsign 32; per note 10 + 1 prefix, Text 768 | 255 × 1,100 = 280,500 (segments, §7.5) |
 | AtcStation | 26 + 2 prefixes = 30 | Callsign 12, Name 32 | 74 |
 | AtcRelay | 0 + 1 prefix = 2 | Line 1,000 | 1,002 |
+| AtcAtis | 2 + 2 prefixes = 6 | Callsign 12, Text 1,000 | 1,018 |
 | Status | 34 + 8 prefixes = 50 | AppVersion 32, AtcAirport 8, Address 128, Name 64, About 512, Voip 128, NextEvent 128, Airport 8 | 1,058 |
 
 The largest, Status at 1,058 bytes, makes a 1,086-byte datagram with every header, 1,110 with the
@@ -1248,6 +1250,25 @@ string `Line`: the FSD line without its line ending, at most **1,000** bytes. A 
 line comes from. A receiver does not take the line on trust: it checks the verb, the characters and that the line's sender is a
 station of the origin node before it passes the line to its client.
 
+### 9.10 AtcAtis (class 25, version 1)
+
+The ATIS text of a controller station on its node (`../../ATC/atis-plan.md` §4.3), for the nodes that show it. Like the classes
+of §9.9 it is carried by JFP2 only, and it is offered and agreed like any class (§5.3, §5.5): a node or a relay without it is
+simply not sent it. Not guaranteed. The origin of the datagram is the node the station is on; there is no owner field.
+
+| Field | Type | Notes |
+|---|---|---|
+| Slot | u8 | the slot of the station the text belongs to (§9.9): 0 or 1 |
+| Letter | u8 | the ATIS letter, ASCII `A` to `Z`; 0 for none. A reader takes any other value as none |
+| Callsign | string | at most 12 bytes: the whole callsign of that station (`LSZH_ATIS`) |
+| Text | string | at most 1,000 bytes; lines separated by `\n` (0x0A); empty when the station answered with a letter only |
+
+The payload is at most 1,018 bytes, so it is one datagram on every path; there are no segments. A sender cuts a longer text
+after the last whole line that fits (the codec's cut at a character boundary, §4.2, is only a backstop). The text is soft state
+like the station it belongs to: a node sends it when it changes, to a member that just joined and every 30 s. A receiver keeps
+the last one per node and slot and drops it with its station, or when it has not heard it for 65 s. A receiver does not take the
+message on trust: it checks the slot, the callsign, the letter and the characters of the text.
+
 ---
 
 ## 10. Extending the protocol
@@ -1276,7 +1297,7 @@ cited rule says.
 |---|---|---|---|
 | Flag bits (§3.2) | 8 bits | 0 Guaranteed, 1 Forwarded, 3 Internal; 2 Coalesced reserved | Drop the datagram |
 | Internal classes (§3.3) | u8 | 0 Hello, 1 HelloAck, 2 Join, 3 JoinResult, 4 MemberList, 5 MemberAnnounce, 6 MemberLeave, 7 RouteQuery, 8 RouteAnswer, 9 GuaranteedDone | Not agreed: drop, do not acknowledge |
-| Application classes (§3.3) | u8 | 0–24; 255 reserved as Extended | Not agreed: drop, do not acknowledge |
+| Application classes (§3.3) | u8 | 0–25; 255 reserved as Extended | Not agreed: drop, do not acknowledge |
 | Offer partitions (§5.3) | u8 | 0 application, 1 internal | Skip the offer |
 | Handshake `Result` (§5.2) | u8 | 0, 1, 2 | Read as "no session now" |
 | Handshake TLV tags (§5.4) | u16 | 1 Names, 2 Build, 3 ObservedEndPoint, 4 Admission, 5 Candidates | Skip |
@@ -1597,6 +1618,21 @@ The body of an AtcStation is pinned by `JoinFS.Tests/Jfp2/AtcCodecTests.cs`: for
 01 01 04 09 02 01 6C CE 01 00 00 00 00 00 00 00 F8 3F 00 00 00 00 00 00 00 C0 08 00 45 44 44 4D 5F 54 57 52 02 00 41 6C
 ```
 
+**A.20 The Hello with the ATIS class**, pinned by `JoinFS.Tests/Jfp2/AtcAtisHelloGoldenTests.cs`: the Hello of A.19 with the offer of AtcAtis (25) appended after AtcRelay and the offer count raised. A.19 stays as it is, as the build before it sent it; nothing else of the Hello differs.
+
+```
+21 00                                     OfferCount: 33
+...                                       the offers of A.19 up to AtcRelay, unchanged
+00 19 01 01                               AtcAtis, [1, 1]
+...                                       the internal offers, the tags and the rest as in A.18
+```
+
+The body of an AtcAtis is pinned by `JoinFS.Tests/Jfp2/AtcCodecTests.cs`: for slot 1, letter `B`, callsign `LSZH_ATIS`, text `RWY 14` and `QNH 1013` on two lines:
+
+```
+01 42 09 00 4C 53 5A 48 5F 41 54 49 53 0F 00 52 57 59 20 31 34 0A 51 4E 48 20 31 30 31 33
+```
+
 ---
 
 ## Appendix B. Constants
@@ -1641,6 +1677,7 @@ The body of an AtcStation is pinned by `JoinFS.Tests/Jfp2/AtcCodecTests.cs`: for
 | 1 | 2026-10 | The wire of JoinFS 26.6: 8-byte names, per-origin guaranteed ids, field limits and the 1,200-byte ceiling, the observed endpoint, and defined handling of unknown values. The development history before this edition is `history/`. |
 | 2 | 2026-10 | Stand-alone JFP2 and IPv6 (`standalone-ipv6-plan.md`, stages 1 to 12). Name kind 2 (§4.3); Hello extension tags 4 `Admission` and 5 `Candidates` (§5.4); `Result` 2 (§5.2); capability bit 0 `Segments` (§5.6); internal classes 2 to 8 (Join, JoinResult, MemberList, MemberAnnounce, MemberLeave, RouteQuery, RouteAnswer); application classes 10 to 22 (the directory, ObjectPosition, RemoveObject, PeerInfo, CommsRequest, NotesHistory); schema version 2 of MemberList, MemberAnnounce and JoinResult; the sections §5.9 to §5.16, §7.5 and §9.8; examples A.3 to A.17. The envelope, the Hello fixed fields and offer layout, the flags and every class and tag of edition 1 are unchanged: the goldens of 26.6 (A.1, A.2) are untouched, and the Hello of this edition is pinned beside them (A.3, A.4, A.13). |
 | 2 | 2026-11 | Application classes 23 `AtcStation` and 24 `AtcRelay`, for the ATC clients on the mesh (`../../ATC/atc-fsd-plan.md`, stage 6): §3.3, §9.7, §9.9, §10.2 and the Hello of A.19. Appended after class 22, so no class, tag or number changes; the Hello of A.18 is kept as the one of the build before. A node without the classes does not agree them and is not sent them. |
+| 2 | 2026-12 | Application class 25 `AtcAtis`, a controller's ATIS text (`../../ATC/atis-plan.md`, stage 2): §3.3, §9.7, §9.10, §10.2 and the Hello of A.20. Appended after class 24, so no class, tag or number changes; the Hello of A.19 is kept as the one of the build before. A node without the class does not agree it and is not sent it. |
 
 ---
 

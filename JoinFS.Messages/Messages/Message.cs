@@ -48,6 +48,7 @@ namespace JoinFS.Net
         // ---- ATC clients (docs/ATC/atc-fsd-plan.md §4.5); JFP2 only
         AtcStation,
         AtcRelay,
+        AtcAtis,
 
         // ---- mesh (membership, liveness, routing) - handled by the core's MeshManager
         Join,

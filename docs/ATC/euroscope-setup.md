@@ -79,3 +79,17 @@ log (Settings, Message log) for what it received and rejected.
 
 *(To fill in after the first check with EuroScope: the version, the connection settings that worked, and whether the
 greeting question of §4 had to change.)*
+
+**The ATIS connection** (2026-12-16, the owner, `atis-plan.md` stage 0). EuroScope connects its ATIS as a second connection to
+the same JoinFS, with `#AA` of the `_ATIS` callsign, as `atc-fsd-plan.md` stage 10 assumed. Its `%` carries the ATIS frequency
+and facility 4 (TWR), visibility 0: `%ESDF_ATIS:18110:4:0:7:56.26667:15.26500:0`. An `ATIS` query from another node's station
+(`$CQTEST_TWR:ESDF_ATIS:ATIS`, through the relay) is answered with `$CR` lines in the order `V` (`UseAFV`), `T` (the text),
+`Z` (the logoff time), `A` (the letter), `E` (the count, itself included):
+
+```
+$CRESDF_ATIS:TEST_TWR:ATIS:V:UseAFV
+$CRESDF_ATIS:TEST_TWR:ATIS:T:ESDF 161450Z 23008KT 7000 BKN006 08/07 Q1011 TEST
+$CRESDF_ATIS:TEST_TWR:ATIS:Z:1900
+$CRESDF_ATIS:TEST_TWR:ATIS:A:A
+$CRESDF_ATIS:TEST_TWR:ATIS:E:5
+```

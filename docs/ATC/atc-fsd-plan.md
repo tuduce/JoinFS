@@ -242,7 +242,9 @@ constant) for a logged-in client only; a login or logoff resets it, so a new cli
   `N0450`, `450` or `K0833` (Mach and text are 0); departure, destination and alternate in upper case; cruise level as typed;
   remarks and route as typed. A colon or control character is replaced by a space in every field except the route (the last
   field keeps its colons). Times, time en route and fuel are empty or 0.
-- `@`: mode `N`, rating 1, squawk from `transponder code:1` read as BCD (0x1200 is 1200; a digit above 7 gives 0000), altitude
+- `@`: mode `N`, rating 1, squawk from `transponder code:1`, which the variable set holds in decimal (it decodes SimConnect's
+  BCD; X-Plane's dataref is decimal): 1200 is 1200, a digit above 7 gives 0000. Until 2026-12-17 it was decoded as BCD a second
+  time, which made almost every code 0000. Altitude
   and ground speed rounded, pressure correction 0. Ground speed is the horizontal part of `netVelocity` (as the WebSocket feed).
   Attitude: JoinFS pitch is nose down positive, so it is negated for `FsdPitchBankHeading`; bank is taken as SimConnect's
   `PLANE BANK DEGREES` (left wing down positive) and negated. Unverified: change it in `SimViewTraffic` only (§4.6).

@@ -12,6 +12,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name=".atis [airport or callsign] - Show an ATIS of the session" xml:space="preserve">
+    <value>.atis [aeroporto o nominativo] - Mostra un ATIS della sessione</value>
+  </data>
   <data name=".help - Show the command list" xml:space="preserve">
     <value>.help - Mostra l'elenco dei comandi</value>
   </data>
@@ -107,6 +110,9 @@
   </data>
   <data name="At least 2 characters." xml:space="preserve">
     <value>Almeno 2 caratteri.</value>
+  </data>
+  <data name="ATIS in the session:" xml:space="preserve">
+    <value>ATIS nella sessione:</value>
   </data>
   <data name="Attribute" xml:space="preserve">
     <value>Attributo</value>
@@ -237,11 +243,23 @@
   <data name="Create Your Own Mesh" xml:space="preserve">
     <value>Crea la tua mesh</value>
   </data>
+  <data name="information {0}" xml:space="preserve">
+    <value>informazione {0}</value>
+  </data>
   <data name="Join a hub" xml:space="preserve">
     <value>Unisciti a un hub</value>
   </data>
   <data name="A hub brings pilots together. Pick one and press Connect, or double-click it. JoinFS connects to your simulator, scans its aircraft models and then joins the hub." xml:space="preserve">
     <value>Un hub riunisce i piloti. Scegline uno e premi Connetti, oppure fai doppio clic su di esso. JoinFS si connette al simulatore, cerca i modelli di aereo e poi entra nell'hub.</value>
+  </data>
+  <data name="No ATIS for {0} in the session." xml:space="preserve">
+    <value>Nessun ATIS per {0} nella sessione.</value>
+  </data>
+  <data name="No ATIS in the session." xml:space="preserve">
+    <value>Nessun ATIS nella sessione.</value>
+  </data>
+  <data name="No ATIS {0} in the session." xml:space="preserve">
+    <value>Nessun ATIS {0} nella sessione.</value>
   </data>
   <data name="No online hub found yet. It can take a few seconds. You can also skip this and join one later." xml:space="preserve">
     <value>Nessun hub online trovato per ora. Può richiedere qualche secondo. Puoi anche saltare questo passaggio ed entrare in uno più tardi.</value>
@@ -1095,6 +1113,9 @@
   <data name="{0} models known." xml:space="preserve">
     <value>{0} modelli noti.</value>
   </data>
+  <data name="{0} more lines not shown" xml:space="preserve">
+    <value>Altre {0} righe non mostrate</value>
+  </data>
   <data name="{0} requires a password to join." xml:space="preserve">
     <value>{0} richiede una password per entrare.</value>
   </data>
@@ -1295,5 +1316,8 @@
   </data>
   <data name="The installer could not be started. The log says why." xml:space="preserve">
     <value>Impossibile avviare il programma di installazione. Il registro indica il motivo.</value>
+  </data>
+  <data name="{0}: no ATIS text received" xml:space="preserve">
+    <value>{0}: nessun testo ATIS ricevuto</value>
   </data>
 </root>

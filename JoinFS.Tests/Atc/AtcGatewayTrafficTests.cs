@@ -340,15 +340,17 @@ namespace JoinFS.Tests.Atc
         }
 
         [Theory]
-        [InlineData(0x1200, 1200)]
-        [InlineData(0x7700, 7700)]
-        [InlineData(0x0000, 0)]
-        [InlineData(0x1280, 0)]
+        [InlineData(1200, 1200)]
+        [InlineData(3624, 3624)] // 0x0E28: read as BCD it was 0 (field test, 2026-12-17)
+        [InlineData(7700, 7700)]
+        [InlineData(7777, 7777)]
+        [InlineData(0, 0)]
+        [InlineData(1280, 0)]
         [InlineData(-1, 0)]
-        [InlineData(0x10000, 0)]
-        public void TheSimulatorsTransponderCodeIsBcd(int bcd, int code)
+        [InlineData(10000, 0)]
+        public void TheVariableSetsTransponderCodeIsDecimal(int value, int code)
         {
-            Assert.Equal(code, SimViewTraffic.Squawk(bcd));
+            Assert.Equal(code, SimViewTraffic.Squawk(value));
         }
 
         [Fact]

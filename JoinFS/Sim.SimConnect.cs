@@ -51,16 +51,8 @@ namespace JoinFS
         void ResolveObjectInfoType(ObjectGetInfo info, out string type, out string model, out string learnIcaoType,
             out string learnClassCode, out string learnWtc, out bool learnClassCodeConfirmed, out string resolvedIcaoAirline)
         {
-            // remove any junk from type
-            type = info.type;
-            type = type.Replace("TTATCCOM.AC_MODEL ", "");
-            type = type.Replace("TTATCCOM.AC_MODEL_", "");
-            type = type.Replace("TT:ATCCOM.AC_MODEL ", "");
-            type = type.Replace("TT:ATCCOM.AC_MODEL_", "");
-            type = type.Replace("ATCCOM.AC_MODEL ", "");
-            type = type.Replace("ATCCOM.AC_MODEL_", "");
-            type = type.Replace("$$:", "");
-            type = type.Replace(".0.text", "");
+            // the type without the localisation key around it (BE35, not TT:ATCCOM.AC_MODEL_BE35.0.tts)
+            type = AtcModelText.Clean(info.type);
             model = info.model;
             // convert the long hyphen
             model = model.Replace("â€“", "–");

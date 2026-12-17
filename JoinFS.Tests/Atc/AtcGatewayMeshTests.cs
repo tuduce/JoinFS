@@ -12,6 +12,8 @@ namespace JoinFS.Tests.Atc
         public IReadOnlyList<AtcRemoteStation> Stations => stations.ToList();
         public bool CallsignInUse(string callsign) => stations.Any(s => s.Callsign == callsign);
         public void SetLocalStation(int slot, AtcStationInfo? station) => Local.Add((slot, station));
+        public readonly List<(int Slot, AtcAtisText Text)> Atis = [];
+        public void SetLocalAtis(int slot, AtcAtisText text) => Atis.Add((slot, text));
 
         public event Action<AtcRemoteStation>? StationChanged;
         public event Action<AtcRemoteStation>? StationGone;

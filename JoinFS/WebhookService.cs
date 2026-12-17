@@ -1,4 +1,3 @@
-#if CONSOLE
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -8,7 +7,14 @@ using Newtonsoft.Json;
 
 namespace JoinFS
 {
-    public class WebhookService
+    public partial class WebhookService
+    {
+        /// <summary>A frequency in MHz as both bodies write it. Outside the <c>#if</c>, so the tests see it.</summary>
+        internal static string FormatFreq(float value) => value == 0 ? "" : value.ToString("F3");
+    }
+
+#if CONSOLE
+    public partial class WebhookService
     {
         readonly Main main;
 
@@ -19,20 +25,38 @@ namespace JoinFS
 
         static readonly HttpClient _http = new();
 
+        readonly AtisWebhookFeed atisFeed = new();
+        // null when the method carries no body
+        readonly LatestBodySender atisSender;
+
         public WebhookService(Main main)
         {
             this.main = main;
             vuidCom1 = VariableMgr.CreateVuid("com active frequency:1");
             vuidCom2 = VariableMgr.CreateVuid("com active frequency:2");
-        }
 
-        static string FormatFreq(float value) => value == 0 ? "" : value.ToString("F3");
+            if (main.settingsComsWebhookMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
+            {
+                main.monitor.Write("Webhook: GET sends no body, so the ATIS list is not sent. Use --comswebhookmethod PUT, POST or PATCH");
+            }
+            else
+            {
+                atisSender = new LatestBodySender(Send);
+            }
+        }
 
         public void DoWork()
         {
+            // apart, so that a failure of one does not hold the other back
+            Guarded(ComsUpdate);
+            Guarded(AtisUpdate);
+        }
+
+        void Guarded(Action work)
+        {
             try
             {
-                DoWorkInner();
+                work();
             }
             catch (Exception ex)
             {
@@ -43,7 +67,14 @@ namespace JoinFS
             }
         }
 
-        void DoWorkInner()
+        void AtisUpdate()
+        {
+            if (atisSender == null) return;
+            AtcSession atc = main.network.Atc;
+            atisSender.Pump(atisFeed.Tick(main.ElapsedTime, atc.Atis, atc.AtisVersion));
+        }
+
+        void ComsUpdate()
         {
             // collect changed aircraft inside the conch lock
             List<object> changed = null;
@@ -87,13 +118,18 @@ namespace JoinFS
 
             if (changed == null) return;
 
+            _ = Send(JsonConvert.SerializeObject(new { comsupdate = changed }));
+        }
+
+        /// <summary>Sends a body off the app thread. The task never fails: a failure goes to the monitor log.</summary>
+        Task Send(string json)
+        {
             // capture locals for the async task
             string uri = main.settingsComsWebhookUri;
             string method = main.settingsComsWebhookMethod.ToUpperInvariant();
             bool log = main.settingsWebSocketLog;
-            string json = JsonConvert.SerializeObject(new { comsupdate = changed });
 
-            Task.Run(async () =>
+            return Task.Run(async () =>
             {
                 try
                 {
@@ -119,5 +155,5 @@ namespace JoinFS
             });
         }
     }
-}
 #endif
+}
