@@ -26,7 +26,7 @@ namespace JoinFS
         /// <param name="view">The latest snapshot (<c>Main.sim.View</c>).</param>
         /// <param name="localId">This node's id.</param>
         /// <param name="nickname">A node's nickname; the invalid id is this node.</param>
-        /// <param name="squawkOf">The aircraft's transponder code as the simulator variable holds it (BCD: 0x1200 is the code 1200).</param>
+        /// <param name="squawkOf">The aircraft's transponder code as the variable set holds it: decimal, 1200 is the code 1200.</param>
         /// <param name="transponderOf">The aircraft's transponder mode (<see cref="AtcTransponder.Unknown"/> when its node does not
         /// send it) and ident; absent means every aircraft is unknown.</param>
         public SimViewTraffic(Func<SimSnapshot> view, Func<NodeId> localId, Func<NodeId, string> nickname, Func<Sim.Aircraft, int> squawkOf,
@@ -104,17 +104,15 @@ namespace JoinFS
             _ => AtcTransponder.Unknown,
         };
 
-        /// <summary>The code as four decimal digits from the BCD value; a value that is not a code (a digit above 7) is 0.</summary>
-        public static int Squawk(int bcd)
+        /// <summary>
+        /// The code as four decimal digits. The variable set already holds it so (<c>VariableMgr.Set</c> decodes SimConnect's
+        /// BCD, and X-Plane's dataref is decimal), so this only checks it: a value that is not a code (a digit above 7) is 0.
+        /// </summary>
+        public static int Squawk(int code)
         {
-            if (bcd < 0 || bcd > 0x7777) return 0;
-            int code = 0;
-            for (int shift = 12; shift >= 0; shift -= 4)
-            {
-                int digit = bcd >> shift & 0xF;
-                if (digit > 7) return 0;
-                code = code * 10 + digit;
-            }
+            if (code < 0 || code > 7777) return 0;
+            for (int rest = code; rest > 0; rest /= 10)
+                if (rest % 10 > 7) return 0;
             return code;
         }
 
