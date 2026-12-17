@@ -6,7 +6,7 @@ using Xunit;
 
 namespace JoinFS.Tests.Atc
 {
-    /// <summary>The webhook's <c>atisupdate</c> body (docs/ATC/atis-plan.md §4.6).</summary>
+    /// <summary>The webhook's ATIS body (docs/ATC/atis-plan.md §4.6).</summary>
     public sealed class AtisWebhookFeedTests : IDisposable
     {
         readonly CultureInfo culture = CultureInfo.CurrentCulture;
@@ -22,7 +22,15 @@ namespace JoinFS.Tests.Atc
 
         static IReadOnlyList<AtcAtisEntry> List(params AtcAtisEntry[] entries) => entries;
 
-        const string Empty = "{\"atisupdate\":[]}";
+        const string Empty = "{\"comsupdate\":[]}";
+
+        static string On(string callsign, string com1, string text) =>
+            "{\"callsign\":\"" + callsign + "\",\"com1\":\"" + com1 + "\",\"text\":\"" + text + "\",\"online\":true}";
+
+        static string Off(string callsign, string com1, string text) =>
+            "{\"callsign\":\"" + callsign + "\",\"com1\":\"" + com1 + "\",\"text\":\"" + text + "\",\"online\":false}";
+
+        static string Body(params string[] entries) => "{\"comsupdate\":[" + string.Join(",", entries) + "]}";
 
         [Fact]
         public void TheBody_IsExactlyTheContract()
@@ -32,10 +40,10 @@ namespace JoinFS.Tests.Atc
                 Atis("LSZH_D_ATIS", 121800, "", "")), 1);
 
             Assert.Equal(
-                "{\"atisupdate\":[" +
-                "{\"callsign\":\"LSZH_ATIS\",\"frequency\":\"128.525\",\"letter\":\"B\"," +
-                "\"text\":\"ZURICH INFORMATION BRAVO\\nRUNWAY 14 FOR LANDING\\nRUNWAYS 16 AND 28 FOR DEPARTURE\"}," +
-                "{\"callsign\":\"LSZH_D_ATIS\",\"frequency\":\"121.800\",\"letter\":\"\",\"text\":\"\"}" +
+                "{\"comsupdate\":[" +
+                "{\"callsign\":\"LSZH_ATIS\",\"com1\":\"128.525\"," +
+                "\"text\":\"ZURICH INFORMATION BRAVO\\nRUNWAY 14 FOR LANDING\\nRUNWAYS 16 AND 28 FOR DEPARTURE\",\"online\":true}," +
+                "{\"callsign\":\"LSZH_D_ATIS\",\"com1\":\"121.800\",\"text\":\"\",\"online\":true}" +
                 "]}", body);
         }
 
@@ -49,7 +57,7 @@ namespace JoinFS.Tests.Atc
             float com = (float)(khz / 1000.0);
 
             Assert.Equal(expected, WebhookService.FormatFreq(com));
-            Assert.Contains("\"frequency\":\"" + expected + "\"", feed.Tick(0, List(Atis(khz: khz)), 1));
+            Assert.Contains("\"com1\":\"" + expected + "\"", feed.Tick(0, List(Atis(khz: khz)), 1));
         }
 
         [Fact]
@@ -57,7 +65,7 @@ namespace JoinFS.Tests.Atc
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
 
-            Assert.Contains("\"frequency\":\"" + WebhookService.FormatFreq(128.525f) + "\"", feed.Tick(0, List(Atis()), 1));
+            Assert.Contains("\"com1\":\"" + WebhookService.FormatFreq(128.525f) + "\"", feed.Tick(0, List(Atis()), 1));
         }
 
         [Fact]
@@ -75,9 +83,8 @@ namespace JoinFS.Tests.Atc
 
             Assert.NotNull(feed.Tick(1, List(Atis()), 1));
             Assert.Null(feed.Tick(2, List(Atis()), 1));
-            Assert.Contains("\"letter\":\"C\"", feed.Tick(3, List(Atis(letter: "C")), 2));
-            Assert.Contains("\"text\":\"NEW\"", feed.Tick(4, List(Atis(letter: "C", text: "NEW")), 3));
-            Assert.Contains("\"frequency\":\"121.800\"", feed.Tick(5, List(Atis(khz: 121800, letter: "C", text: "NEW")), 4));
+            Assert.Contains("\"text\":\"NEW\"", feed.Tick(3, List(Atis(text: "NEW")), 2));
+            Assert.Equal(Body(On("LSZH_ATIS", "121.800", "NEW")), feed.Tick(4, List(Atis(khz: 121800, text: "NEW")), 3));
         }
 
         [Fact]
@@ -86,8 +93,29 @@ namespace JoinFS.Tests.Atc
             feed.Tick(0, List(Atis()), 1);
 
             Assert.Null(feed.Tick(1, List(Atis()), 2));
+            // the letter is not in the body (the text carries it)
+            Assert.Null(feed.Tick(2, List(Atis(letter: "C")), 3));
             // a station without a frequency is not listed, so its coming changes nothing
-            Assert.Null(feed.Tick(2, List(Atis(), Atis("EDDF_ATIS", 0)), 3));
+            Assert.Null(feed.Tick(3, List(Atis(), Atis("EDDF_ATIS", 0)), 4));
+        }
+
+        [Fact]
+        public void AStationThatGoes_IsSentOnceAsOffline()
+        {
+            feed.Tick(0, List(Atis(), Atis("LSZH_D_ATIS", 121800, "", "D")), 1);
+
+            Assert.Equal(Body(On("LSZH_ATIS", "128.525", "ZURICH"), Off("LSZH_D_ATIS", "121.800", "D")),
+                feed.Tick(1, List(Atis()), 2));
+            Assert.Null(feed.Tick(2, List(Atis()), 3));
+            Assert.Equal(Body(On("LSZH_ATIS", "128.525", "ZURICH")), feed.Tick(301, List(Atis()), 3));
+        }
+
+        [Fact]
+        public void AStationThatLosesItsFrequency_IsSentAsOffline()
+        {
+            feed.Tick(0, List(Atis()), 1);
+
+            Assert.Equal(Body(Off("LSZH_ATIS", "128.525", "ZURICH")), feed.Tick(1, List(Atis(khz: 0)), 2));
         }
 
         [Fact]
@@ -103,11 +131,11 @@ namespace JoinFS.Tests.Atc
         }
 
         [Fact]
-        public void TheLastAtisGoing_SendsTheEmptyList_AndItIsRepeated()
+        public void TheLastAtisGoing_SendsItOffline_ThenTheEmptyListIsRepeated()
         {
             feed.Tick(0, List(Atis()), 1);
 
-            Assert.Equal(Empty, feed.Tick(1, List(), 2));
+            Assert.Equal(Body(Off("LSZH_ATIS", "128.525", "ZURICH")), feed.Tick(1, List(), 2));
             Assert.Null(feed.Tick(2, List(), 2));
             Assert.Equal(Empty, feed.Tick(301, List(), 2));
         }

@@ -871,8 +871,8 @@ namespace JoinFS
                                 Console.WriteLine("  --tcas                 " + Resources.Strings.Tip_TCAS);
                                 Console.WriteLine("  --quit                 " + Resources.Strings.Options_Quit);
                                 Console.WriteLine("  --help                 " + Resources.Strings.Options_Help);
-                                Console.WriteLine("  --comswebhookuri <uri> Webhook URI: COM1/COM2 changes (comsupdate) and the list of ATIS stations (atisupdate)");
-                                Console.WriteLine("  --comswebhookmethod    HTTP method of the webhook (POST|PUT|PATCH|GET, default PUT; GET sends no body and no ATIS list)");
+                                Console.WriteLine("  --comswebhookuri <uri> Webhook URI (comsupdate): COM1/COM2 changes of pilots, and the ATIS stations coming and going");
+                                Console.WriteLine("  --comswebhookmethod    HTTP method of the webhook (POST|PUT|PATCH|GET, default PUT; GET sends no body and no ATIS stations)");
                                 Console.WriteLine("  --websocket            Enable WebSocket server broadcasting aircraft data");
                                 Console.WriteLine("  --websocketport <port> WebSocket server port (default 8765)");
                                 Console.WriteLine("  --feedfullrate         Ask pilots for positions at the full 20 Hz rate (a node without simulator gets 1 in 32), for a smooth WebSocket feed");

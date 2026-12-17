@@ -40,7 +40,7 @@ decided stops and reports (§6).
 | # | Decision | Turned down, and why |
 |---|---|---|
 | D1 | **The controller's node publishes its ATIS text** on the mesh, in a new JFP2 class `AtcAtis` (25). Every node keeps the ATIS texts of the session; `.atis` and the webhook read them. | *Asking at `.atis` time* (a request to the ATIS node, which asks EuroScope and answers): asynchronous, needs a timeout in the chat, needs `atc-fsd-plan.md` §4.4 loosened or two new classes anyway, and the webhook would have to poll every ATIS to see a change. *The text in a version 2 of `AtcStation`:* up to 1 KB repeated every 10 s for every station. *`AtcRelay` group lines:* they reach only nodes with a station, §4.4 drops them at a pilot and at the hub, and a late joiner never gets them. |
-| D2 | **The webhook uses the URI and method it has** (`--comswebhookuri`, `--comswebhookmethod`) **with a new key, `atisupdate`, that carries the complete list of ATIS stations** every time (§4.6). | *A second option for an ATIS URI:* one endpoint is simpler to set up. *One event per change:* a missed request or a hub restart would leave the tool's channels wrong until the next change; a complete list lets it reconcile. |
+| D2 | **The webhook uses the URI and method it has** (`--comswebhookuri`, `--comswebhookmethod`) **and its key `comsupdate`, with ATIS bodies that carry the complete list of ATIS stations** every time, plus the stations gone since the last body as `"online": false` (§4.6; the key `atisupdate` until 2026-12-17). | *A second option for an ATIS URI:* one endpoint is simpler to set up. *One event per change:* a missed request or a hub restart would leave the tool's channels wrong until the next change; a complete list lets it reconcile. |
 | D3 | **JoinFS defines the JSON; the TeamSpeak tool's developers implement it.** §4.6 is the contract. | — |
 | D4 | **ATIS stations only**: a station whose callsign ends in `_ATIS` (`AtcGateway.IsAtisCallsign`), in either slot. An ATIS that logs in without a main station is slot 0 (`atc-fsd-plan.md` stage 10, deviation 1). | *Also the controller info of a main station* (VATSIM's `.atis LSZH_TWR`): Q1. The message carries the slot, so it can come later without a new class. |
 | D5 | **Shorthand.** An argument without `_` is an airport: `.atis LSZH` shows `LSZH_ATIS` and every `LSZH_*_ATIS` (a departure and an arrival ATIS). Case does not matter. `.atis` alone lists the ATIS stations of the session. | — |
@@ -205,42 +205,44 @@ eight translations.
 *This section is written to be handed to the TeamSpeak tool's developers as it is.*
 
 JoinFS in its console build, started with `--comswebhookuri <uri>` (and optionally `--comswebhookmethod`, default `PUT`),
-sends two kinds of body to that URI, with that method, as `application/json`. Every body has exactly one of two keys:
-- `comsupdate` (unchanged): the pilots whose COM1 or COM2 frequency changed;
-- `atisupdate` (new): **the complete list of the session's ATIS stations at this moment.**
+sends two kinds of body to that URI, with that method, as `application/json`. Both have the key `comsupdate`:
+- the pilots whose COM1 or COM2 frequency changed (unchanged: `callsign`, `nickname`, `com1`, `com2`);
+- **the session's ATIS stations** (new): every ATIS station of the session at this moment with `"online": true`, and each
+  station gone since the previous ATIS body, once, with `"online": false`.
 
 ```json
 {
-  "atisupdate": [
-    {
-      "callsign": "LSZH_ATIS",
-      "frequency": "128.525",
-      "letter": "B",
-      "text": "ZURICH INFORMATION BRAVO\nRUNWAY 14 FOR LANDING\nRUNWAYS 16 AND 28 FOR DEPARTURE"
-    }
+  "comsupdate": [
+    { "callsign": "EDDS_ATIS", "com1": "123.130", "text": "STUTTGART INFORMATION B ...", "online": true },
+    { "callsign": "EDDS_D_ATIS", "com1": "126.130", "text": "STUTTGART DEPARTURE INFORMATION K ...", "online": false }
   ]
 }
 ```
 
+A body holds pilots or ATIS stations, never both. An entry with `online` is an ATIS station.
+
 | Field | Meaning |
 |---|---|
-| `callsign` | The ATIS station; ends in `_ATIS`; appears once in the list. An airport can have several (`EDDF_A_ATIS`, `EDDF_D_ATIS`). |
-| `frequency` | MHz with three decimals, written exactly as `com1` and `com2` of `comsupdate`, so pilots tuned to it are moved to the same channel. |
-| `letter` | `A` to `Z`, or `""` when not known. |
-| `text` | The ATIS text, lines separated by `\n`, at most 1,000 bytes. `""` when the station sent none (its controller runs an older JoinFS, or the ATIS client did not answer). |
+| `callsign` | The ATIS station; ends in `_ATIS`; appears once in a body. An airport can have several (`EDDF_A_ATIS`, `EDDF_D_ATIS`). |
+| `com1` | The ATIS frequency, MHz with three decimals, written exactly as `com1` and `com2` of the pilots, so pilots tuned to it are moved to the same channel. |
+| `text` | The ATIS text, lines separated by `\n`, at most 1,000 bytes; the information letter is in it. `""` when the station sent none (its controller runs an older JoinFS, or the ATIS client did not answer). |
+| `online` | `true`: the station is on this frequency now. `false`: the station has gone (its controller logged off or left the session, or it has not been heard for 65 s); `com1` and `text` are as last sent. |
 
 **When it is sent:**
-- when the list changes: an ATIS comes or goes, or its frequency, letter or text changes;
-- again every 5 minutes, unchanged;
-- as an empty list, `{"atisupdate": []}`, when the last ATIS goes, and at the 5-minute repeat while there is none.
+- when the stations change: an ATIS comes or goes, or its frequency or text changes;
+- again every 5 minutes, with the stations online then (no `false` entries);
+- as an empty list, `{"comsupdate": []}`, at the 5-minute repeat while there is no ATIS.
 
-Only stations with a frequency are listed. Requests are sent one at a time; a list that changes while a request is under way is
-sent when it ends, so bodies arrive in order.
+Only stations with a frequency are listed; a station whose frequency goes is sent as `false`. A station whose frequency
+changes is sent once, `true`, with the new frequency. Requests are sent one at a time; stations that change while a request is
+under way are sent when it ends, so bodies arrive in order.
 
-**What the tool can do with it:** open or keep a channel for each listed frequency and set its description to `text`; close
-or clear the ATIS channels whose station is no longer listed. Each body is complete, so the tool needs no memory of earlier
-ones, and a body it missed is made good by the next. A receiver that only understands `comsupdate` must ignore a body without
-it. With the method `GET` no body is sent at all, so the list cannot be carried: use `PUT`, `POST` or `PATCH`.
+**What the tool can do with it:** open or keep a channel for each `true` frequency and set its description to `text`; close or
+clear the channel of a `false` station. A `false` entry is sent once: a request that fails, or a hub that restarts, loses it.
+To recover, a tool can also treat every ATIS station it knows that is missing from an ATIS body as gone: each ATIS body lists all
+the stations online (an empty body is always an ATIS body, since a pilots' body is never empty), and the 5-minute repeat makes
+good any body missed. A receiver that only wants the pilots must skip the entries with `online`. With the method `GET` no body is
+sent at all, so the ATIS stations cannot be carried: use `PUT`, `POST` or `PATCH`.
 
 **Implementation** (not part of the contract):
 - `AtisWebhookFeed` (`JoinFS/AtisWebhookFeed.cs`, no `#if`) has `Tick(nowSeconds, atis, atisVersion)`, which returns the JSON to
@@ -252,6 +254,9 @@ it. With the method `GET` no body is sent at all, so the list cannot be carried:
   body.
 - With `GET`, one line in the log at start says that the ATIS list is not sent.
 - The help text of `--comswebhookuri` and `JoinFS/libs/CONSOLE/Old-Readme.txt` describe both bodies.
+- After stage 5 (2026-12-17, the owner's request for the TeamSpeak tool): the body moved from the key `atisupdate` (fields
+  `callsign`, `frequency`, `letter`, `text`, the complete list only) to `comsupdate` entries with `com1` and `online`; `letter`
+  went (the text carries it). The feed keeps the stations of its last body and sends those no longer listed as `false`.
 - Details (stage 5): the 300 s are counted from the last body, whether it was a change or a repeat. The one-at-a-time rule is
   `LatestBodySender`, beside the feed, so that the tests see it. `comsupdate` is sent as before, each request on its own. A failed
   request is not tried again: the next change or repeat makes it good. A request that hangs holds the next back for at most
@@ -400,14 +405,14 @@ Rules for a session (as in `atc-fsd-plan.md` §6):
 |---|---|---|
 | R1 | EuroScope does not answer ATIS queries, or not from `SERVER`. | Stage 0: it answers, in the `$CR` form, even a callsign it does not know. `SERVER` is stage 1's check; the fallback asks as the main station. If neither answers: stop and report. |
 | R2 | EuroScope's ATIS sends no usable frequency in its `%` (stage 10's open question 4). | Closed by stage 0: its `%` carries the frequency (`18110`, 118.110 MHz). A station without one is still shown by `.atis` and left out of the webhook. |
-| R3 | A receiver of `--comswebhookuri` that expects `comsupdate` in every body fails on `atisupdate` (D2). | §4.6 and the release notes say a body has one of the two keys; the TeamSpeak tool's developers get §4.6 before stage 5 ships. |
+| R3 | A receiver of `--comswebhookuri` that only knows the pilots' `comsupdate` entries fails on the ATIS entries (D2). | §4.6 and the release notes say an entry with `online` is an ATIS station; the TeamSpeak tool's developers get §4.6 before stage 5 ships. |
 | R4 | A hub or relay of an older build does not pass class 25 (as atc-fsd R4). | Pilots behind it see "no ATIS text received". The hub that runs the webhook must be this build; minion is updated for stage 5's check. |
 | R5 | The COM frequency comes from the simulator as a float, the ATIS frequency from FSD in kHz; both must give the same text. | One formatter for both; stage 5 tests an 8.33 kHz frequency. |
 | R6 | A real ATIS longer than 1,000 bytes. | Cut at whole lines and logged once per station. If it happens in practice: a version 2 of the class, with segments. |
 | R7 | A text changed without a new letter reaches the others up to 60 s late (the poll). | Accepted. |
 | Q1 | The controller info of main stations (`.atis LSZH_TWR`). | Next plan. The slot field and D4's `_ATIS` check are where it would start. |
 | Q2 | The same list on the hub's WebSocket feed. | Ask when a consumer needs it. |
-| Q3 | `comsupdate`'s own problems: `GET` sends no body, its requests are fire-and-forget (two can arrive out of order), and `FormatFreq` follows the hub's culture (`128,525` on a German system). | Not this plan; `atisupdate` avoids the first two its own way (§4.6) and uses the same formatter, so the two always agree. |
+| Q3 | `comsupdate`'s own problems: `GET` sends no body, its requests are fire-and-forget (two can arrive out of order), and `FormatFreq` follows the hub's culture (`128,525` on a German system). | Not this plan; the ATIS bodies avoid the first two its own way (§4.6) and uses the same formatter, so the two always agree. |
 
 ## 8. Starting a session
 

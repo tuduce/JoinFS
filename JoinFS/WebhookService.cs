@@ -37,7 +37,7 @@ namespace JoinFS
 
             if (main.settingsComsWebhookMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
             {
-                main.monitor.Write("Webhook: GET sends no body, so the ATIS list is not sent. Use --comswebhookmethod PUT, POST or PATCH");
+                main.monitor.Write("Webhook: GET sends no body, so the ATIS stations are not sent. Use --comswebhookmethod PUT, POST or PATCH");
             }
             else
             {
