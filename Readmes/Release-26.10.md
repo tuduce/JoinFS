@@ -12,6 +12,8 @@
 
 - **Gliders with made-up type designators are recognised.** ICAO gives individual designators only to powered gliders, so add-ons invent their own (`SZD-56-2`, `D2C`, `LS4`, `AS7`, `JS3-15`, `JS3-18`, `DG808S`, `AS33` …). These now count as glider (GLID) or motor glider (GLIM), and the glider is identified by its title (Diana 2, Discus-2c, K7 …). A plain glider is no longer taken for its powered version (a Discus-2c for a Discus 2cT). (Thanks @joeherwig for the contribution)
 
+- **Dark mode.** Under Settings › User Interface › Theme you can now choose between Light and Dark. The change applies at once, without a restart, and JoinFS remembers it. In dark mode the Home map is dimmed as well, while the aircraft and their labels stay bright. Light remains the default.
+
 ## Changes
 
 - **One matching engine.** The classic matching engine is removed, and the `--classicmatching` start parameter does nothing any more (it is accepted and logged, so old shortcuts keep working); the smart engine introduced in 26.6 is the only one. (Thanks @joeherwig for the contribution)
