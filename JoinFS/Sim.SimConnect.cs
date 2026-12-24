@@ -816,8 +816,8 @@ namespace JoinFS
                             main.scheduleShowMessage = Resources.Strings.NoModelsFound;
                         }
                     }
-                    // rebuild ICAO indexes now that all three enumeration requests have populated models[]
-                    main.substitution?.MakeIcaoIndex();
+                    // the automatic defaults are chosen again now that all three enumeration requests have populated models[]
+                    main.substitution?.InvalidateDefaults();
                     // at the very end
                     main.EnqueueCommand(() =>
                     {

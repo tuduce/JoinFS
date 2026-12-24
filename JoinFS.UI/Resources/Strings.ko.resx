@@ -1320,4 +1320,88 @@
   <data name="{0}: no ATIS text received" xml:space="preserve">
     <value>{0}: 받은 ATIS 내용이 없습니다</value>
   </data>
+  <data name="Default: {0}" xml:space="preserve">
+    <value>기본값: {0}</value>
+  </data>
+  <data name="None installed" xml:space="preserve">
+    <value>설치된 항목 없음</value>
+  </data>
+  <data name="automatic" xml:space="preserve">
+    <value>자동</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>초기화</value>
+  </data>
+  <data name="Single piston" xml:space="preserve">
+    <value>단발 피스톤기</value>
+  </data>
+  <data name="Twin piston" xml:space="preserve">
+    <value>쌍발 피스톤기</value>
+  </data>
+  <data name="Single turboprop" xml:space="preserve">
+    <value>단발 터보프롭기</value>
+  </data>
+  <data name="Light twin turboprop" xml:space="preserve">
+    <value>경량 쌍발 터보프롭기</value>
+  </data>
+  <data name="Regional turboprop" xml:space="preserve">
+    <value>지역 터보프롭기</value>
+  </data>
+  <data name="Large propeller aircraft (3+ engines)" xml:space="preserve">
+    <value>대형 프로펠러기 (엔진 3개 이상)</value>
+  </data>
+  <data name="Single jet" xml:space="preserve">
+    <value>단발 제트기</value>
+  </data>
+  <data name="Light business jet" xml:space="preserve">
+    <value>경량 비즈니스 제트기</value>
+  </data>
+  <data name="Twin jet (narrow-body)" xml:space="preserve">
+    <value>쌍발 제트기 (협동체)</value>
+  </data>
+  <data name="Twin jet (wide-body)" xml:space="preserve">
+    <value>쌍발 제트기 (광동체)</value>
+  </data>
+  <data name="Three-engine jet" xml:space="preserve">
+    <value>3발 제트기</value>
+  </data>
+  <data name="Four-engine jet" xml:space="preserve">
+    <value>4발 제트기</value>
+  </data>
+  <data name="Super heavy jet" xml:space="preserve">
+    <value>초대형 제트기</value>
+  </data>
+  <data name="Piston helicopter" xml:space="preserve">
+    <value>피스톤 헬리콥터</value>
+  </data>
+  <data name="Single-engine turbine helicopter" xml:space="preserve">
+    <value>단발 터빈 헬리콥터</value>
+  </data>
+  <data name="Twin-engine helicopter" xml:space="preserve">
+    <value>쌍발 헬리콥터</value>
+  </data>
+  <data name="Glider" xml:space="preserve">
+    <value>글라이더</value>
+  </data>
+  <data name="Motor glider" xml:space="preserve">
+    <value>모터 글라이더</value>
+  </data>
+  <data name="Balloon" xml:space="preserve">
+    <value>열기구</value>
+  </data>
+  <data name="Airship" xml:space="preserve">
+    <value>비행선</value>
+  </data>
+  <data name="Microlight helicopter" xml:space="preserve">
+    <value>초경량 헬리콥터</value>
+  </data>
+  <data name="Gyrocopter" xml:space="preserve">
+    <value>자이로콥터</value>
+  </data>
+  <data name="Microlight aircraft" xml:space="preserve">
+    <value>초경량 항공기</value>
+  </data>
+  <data name="via {0}" xml:space="preserve">
+    <value>{0} 대체</value>
+  </data>
 </root>

@@ -77,11 +77,11 @@ namespace JoinFS.Tests
 
         static CombinedResult Match(ReferenceSpecs reference, string remoteTitle, params Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), reference);
             return matcher.Match(new MatchRequest(remoteTitle, "", "GLID", "", "", "", false, Sub.TypeRole_Glider, ""));
         }

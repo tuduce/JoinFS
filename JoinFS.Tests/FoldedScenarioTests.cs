@@ -29,11 +29,11 @@ namespace JoinFS.Tests
 
             var models = scenario.GetProperty("installed").EnumerateArray().Select(m =>
                 new Sub.Model(m.GetProperty("title").GetString()!, "", "", m.GetProperty("variation").GetString()!, 0, "Segler", "0", "", m.GetProperty("tag").GetString()!, "L", "", "", false)).ToArray();
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), MatchingData.Reference, null, MatchingData.Airlines);
 
             var remote = scenario.GetProperty("remote");

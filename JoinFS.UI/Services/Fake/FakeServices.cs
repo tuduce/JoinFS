@@ -324,14 +324,26 @@ public sealed class FakeModelCatalog : IModelCatalog
     public void SetSubstitute(ModelTarget target, string type, string variation)
     {
         int at = _rules.FindIndex(r => r.Original == target.Model);
-        ModelRule rule = new(target.Model, GetReplacement(type, variation), at >= 0 && _rules[at].IsDefault);
+        ModelRule rule = at >= 0 && _rules[at].IsDefault
+            ? _rules[at] with { Substitute = GetReplacement(type, variation), IsAutomatic = false }
+            : new(target.Model, GetReplacement(type, variation), false);
         if (at >= 0)
             _rules[at] = rule;
         else
             _rules.Add(rule);
     }
 
-    public void ClearSubstitute(ModelTarget target) => _rules.RemoveAll(r => r.Original == target.Model);
+    /// <summary>A match goes; a default the user set goes back to the automatic choice (the sample keeps its model) and stays listed.</summary>
+    public void ClearSubstitute(ModelTarget target)
+    {
+        int at = _rules.FindIndex(r => r.Original == target.Model);
+        if (at < 0)
+            return;
+        if (_rules[at].IsDefault)
+            _rules[at] = _rules[at] with { IsAutomatic = true };
+        else
+            _rules.RemoveAt(at);
+    }
 
     public string ScanStatus => "";
 

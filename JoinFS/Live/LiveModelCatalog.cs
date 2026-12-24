@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using JoinFS.UI.Localization;
@@ -69,22 +70,20 @@ namespace JoinFS.Live
             List<ModelRule> rules = [];
             lock (main.conch)
             {
-                // the matches, as the old list ordered them: each default first, then the others by name
+                // every aircraft class first, with its default (the user's, else the automatic choice), then the matches by name
                 Dictionary<string, Substitution.Model> matches = substitution.matches;
-                HashSet<string> defaults = [.. substitution.defaultModels.Values];
-
-                foreach (string original in substitution.defaultModels.Values)
+                foreach (Matching.DefaultClassInfo info in Matching.DefaultClass.All)
                 {
-                    if (matches.TryGetValue(original, out Substitution.Model match))
-                    {
-                        rules.Add(new ModelRule(original, Describe(match), IsDefault: true));
-                    }
+                    // a class without a model of its own shows what it falls back to, and through which class
+                    Substitution.Model model = substitution.EffectiveDefault(info.Key, out bool userSet, out string viaClass);
+                    rules.Add(new ModelRule(Matching.DefaultClass.KeyPrefix + info.Key, model == null ? "" : Describe(model), IsDefault: true,
+                        Label: info.Name, IsAutomatic: viaClass.Length > 0 || !userSet, Via: viaClass.Length > 0 ? Matching.DefaultClass.NameOf(viaClass) : ""));
                 }
 
                 List<string> others = [];
                 foreach (string original in matches.Keys)
                 {
-                    if (!defaults.Contains(original))
+                    if (!original.StartsWith(Matching.DefaultClass.KeyPrefix, StringComparison.Ordinal))
                     {
                         others.Add(original);
                     }
@@ -125,6 +124,17 @@ namespace JoinFS.Live
             if (substitution == null)
             {
                 return null;
+            }
+
+            // a default rule: the picker starts on the class' current default
+            if (target.Model.StartsWith(Matching.DefaultClass.KeyPrefix, StringComparison.Ordinal))
+            {
+                Substitution.Model chosen;
+                lock (main.conch)
+                {
+                    chosen = substitution.DefaultModel(target.Model[Matching.DefaultClass.KeyPrefix.Length..], out _);
+                }
+                return chosen == null ? null : new ModelChoice(chosen.type, chosen.variation);
             }
 
             // as the old dialog did: run the matching for the model, so the picker starts on what would stand in for it now

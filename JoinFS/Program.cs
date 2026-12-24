@@ -127,6 +127,8 @@ namespace JoinFS
         public bool settingsAtcFsd = false;
         /// <summary>The command line had <c>-atc</c> or <c>-airport</c>: logged once at startup</summary>
         bool oldAtcArgument = false;
+        /// <summary>The command line had <c>-classicmatching</c> (the classic engine is gone): logged once at startup</summary>
+        bool oldClassicMatchingArgument = false;
         public ushort settingsAtcFsdPort = DEFAULT_ATC_FSD_PORT;
         public bool settingsWhazzupPublic = false;
         public float settingsWhazzupDelay = 1.0f;
@@ -162,8 +164,6 @@ namespace JoinFS
 
         /// <summary>The UDP port this instance uses - it also tells the per-instance log files apart</summary>
         public ushort ActivePort => settingsPortEnabled ? settingsPort : Network.DEFAULT_PORT;
-        /// <summary>Which model-matching engine resolves remote aircraft: the new one, unless started with --classicmatching</summary>
-        public MatchingEngine settingsMatchingEngine = MatchingEngine.New;
 
         // elevated platform (helipad/ship deck/rooftop) ground-trust feature - command-line only, not persisted
         public bool settingsElevatedPlatformRecognition = true;
@@ -580,6 +580,11 @@ namespace JoinFS
                                 oldAtcArgument = true;
                                 break;
 
+                            case "-classicmatching":
+                                // the classic matching engine is gone: accepted and ignored, with a log line
+                                oldClassicMatchingArgument = true;
+                                break;
+
                             case "-airport":
                                 oldAtcArgument = true;
                                 // its value is skipped too
@@ -738,10 +743,6 @@ namespace JoinFS
                                 settingsScan = true;
                                 break;
 
-                            case "-classicmatching":
-                                settingsMatchingEngine = MatchingEngine.Classic;
-                                break;
-
                             case "-elevatedplatformrecognition":
                                 // next parameter
                                 index++;
@@ -863,7 +864,6 @@ namespace JoinFS
                                 Console.WriteLine("  --multiobjects         " + Resources.Strings.Tip_MultiObjects);
                                 Console.WriteLine("  --simfolder \"<folder>\" " + Resources.Strings.Options_SimFolder);
                                 Console.WriteLine("  --scan                 " + Resources.Strings.ScanForModels);
-                                Console.WriteLine("  --classicmatching      " + Resources.Strings.Tip_ClassicMatching);
                                 Console.WriteLine("  --generatecsl          " + Resources.Strings.Option_GenerateCsl);
                                 Console.WriteLine("  --skipcsldone          " + Resources.Strings.Option_SkipCsl);
                                 Console.WriteLine("  --xplane               " + Resources.Strings.Tip_Xplane);
@@ -1010,7 +1010,7 @@ namespace JoinFS
                 sim = new Sim(this);
                 network = new Network(this);
 #if !SERVER
-                substitution = new Substitution(this) { engine = settingsMatchingEngine };
+                substitution = new Substitution(this);
 
                 // try to resolve the simulator folder from the simulator's own recorded
                 // install location before ever asking the user - see SimPathDetector
@@ -1048,6 +1048,10 @@ namespace JoinFS
                 if (oldAtcArgument)
                 {
                     MonitorEvent("The command-line options -atc and -airport no longer do anything: to control, log in with an ATC client (for example EuroScope) and start JoinFS with -fsd or turn on the ATC client connection in Settings");
+                }
+                if (oldClassicMatchingArgument)
+                {
+                    MonitorEvent("The command-line option --classicmatching no longer does anything: the smart matching engine is the only one");
                 }
                 notes = new Notes(this);
                 stats = new Stats();

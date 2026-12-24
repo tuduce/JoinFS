@@ -54,7 +54,7 @@ namespace JoinFS.Tests
             while (!stop.IsCancellationRequested)
             {
                 substitution.RemoveMatch("M" + (n % 200));
-                substitution.MakeIcaoIndex();
+                substitution.InvalidateDefaults();
                 n++;
             }
             reader.Wait();

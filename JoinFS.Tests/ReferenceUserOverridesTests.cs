@@ -191,11 +191,11 @@ namespace JoinFS.Tests
 
                 Sub Create()
                 {
-                    var substitution = new Sub(null!) { engine = MatchingEngine.New, userReferencePath = file };
+                    var substitution = new Sub(null!) { userReferencePath = file };
                     substitution.LoadDoc8643Index();
                     substitution.models = [boeing];
                     substitution.RebuildTitleIndex();
-                    substitution.MakeIcaoIndex();
+                    substitution.InvalidateDefaults();
                     return substitution;
                 }
 

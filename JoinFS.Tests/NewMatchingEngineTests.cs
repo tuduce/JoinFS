@@ -12,13 +12,13 @@ namespace JoinFS.Tests
         static Sub.Model Model(string title, string icaoType, string classCode, string wtc, string typerole, string variation = "Default", string airline = "")
             => new(title, "Maker", title, variation, 0, typerole, "0", "", icaoType, wtc, airline, classCode, true);
 
-        static Sub Create(MatchingEngine engine, params Sub.Model[] models)
+        static Sub Create(params Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = engine };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             return substitution;
         }
 
@@ -27,22 +27,14 @@ namespace JoinFS.Tests
             => s.Resolve(new MatchRequest(title, livery, icao, airline, classCode, wtc, false, typerole, "") { LiveryAware = true });
 
         static (Sub.Model? model, Sub.Type type, Sub.MatchTrace trace) New(string icao, int typerole, params Sub.Model[] models)
-            => Match(Create(MatchingEngine.New, models), icao, typerole: typerole);
+            => Match(Create(models), icao, typerole: typerole);
 
         static Sub.Model Airliner(string title, string icao, string cls, string wtc, string variation = "Default", string airline = "") => Model(title, icao, cls, wtc, "Airliner", variation, airline);
 
-        // ---- engine switch ----------------------------------------------------------------------------------------------
+        // ---- the engine ---------------------------------------------------------------------------------------------------
 
         [Fact]
-        public void The_new_engine_is_the_default_engine()
-        {
-            Assert.Equal(MatchingEngine.New, new Sub(null!).engine);
-            Assert.Equal(0, (int)MatchingEngine.Classic);
-            Assert.Equal(1, (int)MatchingEngine.New);
-        }
-
-        [Fact]
-        public void The_new_engine_runs_when_selected()
+        public void The_combined_engine_resolves_every_request()
         {
             var (_, _, trace) = New("B748", Sub.TypeRole_Airliner, Airliner("Boeing 747-400", "B744", "L4J", "H"));
             Assert.Contains(trace.steps, step => step.StartsWith("Scoring (combined)"));
@@ -67,14 +59,12 @@ namespace JoinFS.Tests
         }
 
         [Fact]
-        public void An_A388_is_never_rendered_as_a_Cessna_the_classic_engine_would_take_it_as_last_resort()
+        public void An_A388_is_never_rendered_as_a_Cessna()
         {
             var cessna = Model("Cessna 172", "C172", "L1P", "L", "SingleProp");
 
-            var (classic, _, _) = Match(Create(MatchingEngine.Classic, cessna), "A388", classCode: "L4J", wtc: "J");
-            var (refused, _, trace) = Match(Create(MatchingEngine.New, cessna), "A388", classCode: "L4J", wtc: "J");
+            var (refused, _, trace) = Match(Create(cessna), "A388", classCode: "L4J", wtc: "J");
 
-            Assert.Equal("Cessna 172", classic!.title);
             Assert.Null(refused);
             Assert.Contains(trace.steps, step => step.Contains("no physically plausible"));
         }
@@ -91,7 +81,7 @@ namespace JoinFS.Tests
         public void A_wrong_type_tag_is_corrected_through_the_alias_table()
         {
             // an MD 500E that reports "500E": not a designator, the real one is H500
-            var (model, type, trace) = Match(Create(MatchingEngine.New,
+            var (model, type, trace) = Match(Create(
                 Model("Airbus H145", "EC45", "H2T", "L", "Rotorcraft"), Model("MD Helicopters MD 500", "H500", "H1T", "L", "Rotorcraft"), Airliner("Boeing 737-800", "B738", "L2J", "M")),
                 "500E", title: "MD 500E", typerole: Sub.TypeRole_Rotorcraft);
 
@@ -112,7 +102,7 @@ namespace JoinFS.Tests
         public void A_very_similar_airliner_with_the_right_airline_beats_the_exact_type_of_another_airline()
         {
             // an A20N of South African Airways is wanted: the A320 of SAA (almost identical) beats the A20N of Lufthansa
-            var (model, _, _) = Match(Create(MatchingEngine.New,
+            var (model, _, _) = Match(Create(
                 Airliner("Lufthansa A20N", "A20N", "L2J", "M", airline: "DLH"), Airliner("SAA A320", "A320", "L2J", "M", airline: "SAA")),
                 "A20N", airline: "SAA");
             Assert.Equal("SAA A320", model!.title);
@@ -123,7 +113,7 @@ namespace JoinFS.Tests
         [Fact]
         public void An_exact_title_and_livery_still_wins_the_Original_tier()
         {
-            var (model, type, _) = Match(Create(MatchingEngine.New,
+            var (model, type, _) = Match(Create(
                 Model("Exact Title", "C172", "L1P", "L", "SingleProp", variation: "Red"), Airliner("Boeing 747-400", "B744", "L4J", "H")),
                 "B744", title: "Exact Title", livery: "Red");
             Assert.Equal(Sub.Type.Original, type);
@@ -134,7 +124,7 @@ namespace JoinFS.Tests
         public void A_user_substitution_still_wins_and_sees_the_request_uncorrected()
         {
             var favourite = Model("My Favourite", "C172", "L1P", "L", "SingleProp");
-            var s = Create(MatchingEngine.New, favourite, Airliner("Boeing 747-400", "B744", "L4J", "H"));
+            var s = Create(favourite, Airliner("Boeing 747-400", "B744", "L4J", "H"));
             s.matches = new() { ["Remote"] = favourite };
 
             var (model, type, _) = Match(s, "B744");
@@ -143,11 +133,11 @@ namespace JoinFS.Tests
         }
 
         [Fact]
-        public void A_configured_typerole_default_is_used_when_nothing_plausible_scores()
+        public void A_default_the_user_set_for_the_class_is_used_when_nothing_plausible_scores()
         {
             var heli = Model("Default Heli", "R44", "H1P", "L", "Rotorcraft");
-            var s = Create(MatchingEngine.New, heli, Airliner("Boeing 737-800", "B738", "L2J", "M"));
-            s.matches = new() { [s.defaultModels[Sub.TypeRole_Rotorcraft]] = heli };
+            var s = Create(heli, Airliner("Boeing 737-800", "B738", "L2J", "M"));
+            s.matches = new() { [DefaultClass.KeyPrefix + "H1T"] = heli };   // an unknown type of typerole Rotorcraft needs a turbine helicopter
 
             var (model, type, _) = Match(s, "ZZZZ", typerole: Sub.TypeRole_Rotorcraft);
             Assert.Equal("Default Heli", model!.title);
@@ -289,7 +279,7 @@ namespace JoinFS.Tests
                   {"icao": "A320", "name": "Airbus A320", "manufacturer": "Airbus", "aliases": ["B738"], "wing": "low", "spanM": 34.1, "lengthM": 37.6, "mtowKg": 78000, "engines": 2, "engineType": "jet", "cruiseKt": 450, "gear": "tricycle"}
                 ]}
                 """;
-            var substitution = Create(MatchingEngine.New, Airliner("Boeing 737-800", "B738", "L2J", "M"));
+            var substitution = Create(Airliner("Boeing 737-800", "B738", "L2J", "M"));
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), ReferenceSpecs.FromJson(json));
 
             var result = matcher.Match(new MatchRequest("Remote", "", "B738", "", "", "", false, Sub.TypeRole_Airliner, ""));
@@ -300,7 +290,7 @@ namespace JoinFS.Tests
         [Fact]
         public void A_tag_that_is_not_a_designator_is_still_corrected_through_an_alias()
         {
-            var (_, _, trace) = Match(Create(MatchingEngine.New, Model("MD Helicopters MD 500", "H500", "H1T", "L", "Rotorcraft")), "500E", title: "MD 500E", typerole: Sub.TypeRole_Rotorcraft);
+            var (_, _, trace) = Match(Create(Model("MD Helicopters MD 500", "H500", "H1T", "L", "Rotorcraft")), "500E", title: "MD 500E", typerole: Sub.TypeRole_Rotorcraft);
             Assert.Contains(trace.steps, step => step.Contains("500E") && step.Contains("H500"));
         }
 

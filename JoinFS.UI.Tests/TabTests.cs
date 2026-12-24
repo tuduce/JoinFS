@@ -1,3 +1,4 @@
+using JoinFS.UI.Localization;
 using JoinFS.UI.Models;
 using JoinFS.UI.Services;
 using JoinFS.UI.ViewModels;
@@ -958,13 +959,13 @@ public class ModelMatchingTests
     {
         ModelMatchingViewModel models = new Rig().Main.ModelMatching;
 
-        models.Filter = "default airliner";
+        models.Filter = "wide-body"; // a word of the kind of aircraft
         Assert.Single(models.Rows);
-        Assert.Equal("Default Airliner", models.Rows[0].Original);
+        Assert.Equal("Default:L2J/H", models.Rows[0].Original);
         Assert.False(models.IsEmpty);
 
         models.Filter = "pmdg 777"; // a word of the substitute
-        Assert.Contains(models.Rows, r => r.Original == "Default Airliner");
+        Assert.Contains(models.Rows, r => r.Original == "Default:L2J/H");
 
         models.Filter = "no such model";
         Assert.Empty(models.Rows);
@@ -997,24 +998,56 @@ public class ModelMatchingTests
     public void The_picker_starts_on_what_stands_in_for_the_model_now()
     {
         Rig rig = new();
-        rig.Main.ModelMatching.Rows[2].EditCommand.Execute(null); // Default Airliner -> "PMDG 777-200ER GE PMDG House"
+        ModelRuleRowViewModel row = rig.Main.ModelMatching.Rows[2]; // wide-body twin jet -> "PMDG 777-200ER GE PMDG House"
+        row.EditCommand.Execute(null);
 
         SubstituteViewModel edit = (SubstituteViewModel)rig.Main.Overlay!;
 
-        Assert.Equal("Default Airliner", edit.Original);
+        Assert.Equal(row.DisplayName, edit.Original); // the kind of aircraft, not the key
         Assert.Equal("PMDG 777-200ER GE PMDG House", edit.Picker.SelectedType);
     }
 
     [Fact]
-    public void Use_original_clears_the_match_and_the_row_goes()
+    public void Use_original_on_a_default_brings_back_the_automatic_choice_and_the_row_stays()
     {
         Rig rig = new();
-        rig.Main.ModelMatching.Rows[1].EditCommand.Execute(null);
+        ModelRuleRowViewModel row = rig.Main.ModelMatching.Rows[1]; // twin piston, set by the user
+        Assert.False(row.IsAutomatic);
+        row.EditCommand.Execute(null);
 
         ((SubstituteViewModel)rig.Main.Overlay!).UseOriginalCommand.Execute(null);
 
-        Assert.Equal(7, rig.Main.ModelMatching.Rows.Count);
-        Assert.DoesNotContain(rig.Main.ModelMatching.Rows, r => r.Original == "Default TwinProp");
+        Assert.Equal(8, rig.Main.ModelMatching.Rows.Count);
+        Assert.True(row.IsAutomatic);
+        Assert.False(row.IsResettable);
+    }
+
+    [Fact]
+    public void Only_a_default_the_user_set_can_be_reset_and_reset_makes_it_automatic()
+    {
+        ModelMatchingViewModel models = new Rig().Main.ModelMatching;
+        ModelRuleRowViewModel userSet = models.Rows[1], automatic = models.Rows[0];
+
+        Assert.True(userSet.IsResettable);
+        Assert.False(automatic.IsResettable);
+
+        userSet.RemoveCommand.Execute(null); // the Reset button
+        Assert.Equal(8, models.Rows.Count);
+        Assert.True(userSet.IsAutomatic);
+    }
+
+    [Fact]
+    public void A_default_is_shown_by_its_kind_of_aircraft_and_says_when_no_model_fits()
+    {
+        ModelMatchingViewModel models = new Rig().Main.ModelMatching;
+
+        Assert.Equal(Loc.F("Default: {0}", Loc.T("Single piston")), models.Rows[0].DisplayName);
+        Assert.Equal(Loc.T("automatic"), models.Rows[0].Tag);
+        Assert.Equal("", models.Rows[1].Tag); // set by the user
+        ModelRuleRowViewModel heli = models.Rows.Single(r => r.Original == "Default:H1P");
+        Assert.Equal(Loc.F("via {0}", Loc.T("Single-engine turbine helicopter")), heli.Tag);
+        ModelRuleRowViewModel balloon = models.Rows.Single(r => r.Original == "Default:BALL");
+        Assert.Equal(Loc.T("None installed"), balloon.SubstituteText);
     }
 
     [Fact]

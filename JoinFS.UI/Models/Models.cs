@@ -90,7 +90,10 @@ public sealed record ObjectInfo(
 /// <param name="Original">The model that is replaced.</param>
 /// <param name="Substitute">The model that stands in for it, as shown.</param>
 /// <param name="IsDefault">One of the built-in "default by kind" rules: it can be edited but not removed.</param>
-public sealed record ModelRule(string Original, string Substitute, bool IsDefault);
+/// <param name="Label">For a default rule, the kind of aircraft in English ("Single piston"); the UI translates it. Empty for other rules.</param>
+/// <param name="IsAutomatic">For a default rule, JoinFS chose the model itself (the user has not set one); resetting brings this back.</param>
+/// <param name="Via">For a default rule without a model of its own: the kind of aircraft (English) whose default it falls back to. Empty otherwise.</param>
+public sealed record ModelRule(string Original, string Substitute, bool IsDefault, string Label = "", bool IsAutomatic = false, string Via = "");
 
 /// <summary>
 /// The model a Substitute action is about, as its owner has it. Where it was seen decides what is changed: the match of an aircraft
@@ -100,7 +103,8 @@ public sealed record ModelRule(string Original, string Substitute, bool IsDefaul
 /// <param name="Livery">The livery (FS2024). Empty when not known; the service then takes the one of the current match.</param>
 /// <param name="TypeRole">The kind of aircraft, as the matching numbers it. Zero when not known; the service then looks it up.</param>
 /// <param name="IsMasquerade">Changing it changes what others see of your own aircraft, not what you see of theirs.</param>
-public sealed record ModelTarget(string Model, string Livery = "", int TypeRole = 0, bool IsMasquerade = false);
+/// <param name="DisplayName">How the target is shown when <paramref name="Model"/> is a key rather than a title (a default rule). Empty: the model.</param>
+public sealed record ModelTarget(string Model, string Livery = "", int TypeRole = 0, bool IsMasquerade = false, string DisplayName = "");
 
 /// <summary>The height adjustment of a model: a vertical offset, kept per model and applied to every aircraft that shows it.</summary>
 /// <param name="Model">The model the adjustment is kept for, as it is named.</param>

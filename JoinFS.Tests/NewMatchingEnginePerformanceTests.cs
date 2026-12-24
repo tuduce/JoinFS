@@ -29,13 +29,13 @@ namespace JoinFS.Tests
             return [.. models];
         }
 
-        static Sub Create(MatchingEngine engine, Sub.Model[] models)
+        static Sub Create(Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = engine };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             return substitution;
         }
 
@@ -61,13 +61,12 @@ namespace JoinFS.Tests
         }
 
         [Fact]
-        public void Classic_and_new_engine_timing_on_ten_thousand_models()
+        public void Engine_timing_on_ten_thousand_models()
         {
             var models = TenThousandModels();
-            double classic = AverageMilliseconds(Create(MatchingEngine.Classic, models), 5);
-            double combined = AverageMilliseconds(Create(MatchingEngine.New, models), 5);
+            double combined = AverageMilliseconds(Create(models), 5);
 
-            output.WriteLine($"models: {models.Length}; classic {classic:0.00} ms/request, new {combined:0.00} ms/request");
+            output.WriteLine($"models: {models.Length}; {combined:0.00} ms/request");
 
             // generous bound so the test is not flaky on a busy CI machine; the measured numbers above are what matters
             Assert.True(combined < 100, $"new engine too slow: {combined:0.0} ms per request");

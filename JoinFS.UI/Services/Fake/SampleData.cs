@@ -79,14 +79,14 @@ public static class SampleData
 
     public static IReadOnlyList<ModelRule> DefaultRules { get; } =
     [
-        new("Default SingleProp", "GC1a Swift - factory", true),
-        new("Default TwinProp", "OV-10 Bronco Montelimar", true),
-        new("Default Airliner", "PMDG 777-200ER GE PMDG House", true),
-        new("Default Rotorcraft", "CH-1 N-1981", true),
-        new("Default Glider", "K21 D-1258", true),
-        new("Default Fighter", "MiG-15Bis BARE METAL", true),
-        new("Default Bomber", "Latecoere 631", true),
-        new("Default FourProp", "Junkers Ju52/3m Modern", true),
+        new("Default:L1P", "GC1a Swift - factory", true, "Single piston", IsAutomatic: true),
+        new("Default:L2P", "OV-10 Bronco Montelimar", true, "Twin piston", IsAutomatic: false),
+        new("Default:L2J/H", "PMDG 777-200ER GE PMDG House", true, "Twin jet (wide-body)", IsAutomatic: true),
+        new("Default:H1P", "CH-1 N-1981", true, "Piston helicopter", IsAutomatic: true, Via: "Single-engine turbine helicopter"),
+        new("Default:GLID", "K21 D-1258", true, "Glider", IsAutomatic: true),
+        new("Default:L1J", "MiG-15Bis BARE METAL", true, "Single jet", IsAutomatic: true),
+        new("Default:L4T", "Junkers Ju52/3m Modern", true, "Large propeller aircraft (3+ engines)", IsAutomatic: true),
+        new("Default:BALL", "", true, "Balloon", IsAutomatic: true),
     ];
 
     public static IReadOnlyList<string> ModelTypes { get; } =

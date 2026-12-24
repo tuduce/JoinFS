@@ -20,11 +20,11 @@ namespace JoinFS.Tests
 
         static string? Pick(string icao, string airline, string callsign, string title, params Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             MatchRequest request = new(title, "", icao, airline, "", "", false, Sub.TypeRole_Airliner, "") { LiveryAware = true, Callsign = callsign };
             return substitution.Resolve(request).model?.title;
         }

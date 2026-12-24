@@ -1320,4 +1320,88 @@
   <data name="{0}: no ATIS text received" xml:space="preserve">
     <value>{0}: текст ATIS не получен</value>
   </data>
+  <data name="Default: {0}" xml:space="preserve">
+    <value>По умолчанию: {0}</value>
+  </data>
+  <data name="None installed" xml:space="preserve">
+    <value>Не установлено</value>
+  </data>
+  <data name="automatic" xml:space="preserve">
+    <value>автоматически</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Сбросить</value>
+  </data>
+  <data name="Single piston" xml:space="preserve">
+    <value>Одномоторный поршневой</value>
+  </data>
+  <data name="Twin piston" xml:space="preserve">
+    <value>Двухмоторный поршневой</value>
+  </data>
+  <data name="Single turboprop" xml:space="preserve">
+    <value>Одномоторный турбовинтовой</value>
+  </data>
+  <data name="Light twin turboprop" xml:space="preserve">
+    <value>Лёгкий двухмоторный турбовинтовой</value>
+  </data>
+  <data name="Regional turboprop" xml:space="preserve">
+    <value>Региональный турбовинтовой</value>
+  </data>
+  <data name="Large propeller aircraft (3+ engines)" xml:space="preserve">
+    <value>Большой винтовой самолёт (3+ двигателя)</value>
+  </data>
+  <data name="Single jet" xml:space="preserve">
+    <value>Одномоторный реактивный</value>
+  </data>
+  <data name="Light business jet" xml:space="preserve">
+    <value>Лёгкий бизнес-джет</value>
+  </data>
+  <data name="Twin jet (narrow-body)" xml:space="preserve">
+    <value>Двухмоторный реактивный (узкофюзеляжный)</value>
+  </data>
+  <data name="Twin jet (wide-body)" xml:space="preserve">
+    <value>Двухмоторный реактивный (широкофюзеляжный)</value>
+  </data>
+  <data name="Three-engine jet" xml:space="preserve">
+    <value>Трёхмоторный реактивный</value>
+  </data>
+  <data name="Four-engine jet" xml:space="preserve">
+    <value>Четырёхмоторный реактивный</value>
+  </data>
+  <data name="Super heavy jet" xml:space="preserve">
+    <value>Сверхтяжёлый реактивный</value>
+  </data>
+  <data name="Piston helicopter" xml:space="preserve">
+    <value>Поршневой вертолёт</value>
+  </data>
+  <data name="Single-engine turbine helicopter" xml:space="preserve">
+    <value>Однодвигательный турбинный вертолёт</value>
+  </data>
+  <data name="Twin-engine helicopter" xml:space="preserve">
+    <value>Двухдвигательный вертолёт</value>
+  </data>
+  <data name="Glider" xml:space="preserve">
+    <value>Планер</value>
+  </data>
+  <data name="Motor glider" xml:space="preserve">
+    <value>Мотопланер</value>
+  </data>
+  <data name="Balloon" xml:space="preserve">
+    <value>Аэростат</value>
+  </data>
+  <data name="Airship" xml:space="preserve">
+    <value>Дирижабль</value>
+  </data>
+  <data name="Microlight helicopter" xml:space="preserve">
+    <value>Сверхлёгкий вертолёт</value>
+  </data>
+  <data name="Gyrocopter" xml:space="preserve">
+    <value>Автожир</value>
+  </data>
+  <data name="Microlight aircraft" xml:space="preserve">
+    <value>Сверхлёгкий самолёт</value>
+  </data>
+  <data name="via {0}" xml:space="preserve">
+    <value>через {0}</value>
+  </data>
 </root>

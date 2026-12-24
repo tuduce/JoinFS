@@ -23,11 +23,16 @@
               <DataTemplate x:DataType="tvm:ModelRuleRowViewModel">
                 <Border Classes="row" Background="Transparent">
                   <Grid ColumnDefinitions="*,*,150" ColumnSpacing="10" Margin="10,7">
-                    <TextBlock Grid.Column="0" Text="{Binding Original}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Substitute}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="0" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock DockPanel.Dock="Right" Classes="label" Margin="8,0,0,0" FontSize="11.5" VerticalAlignment="Center"
+                                 IsVisible="{Binding Tag, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Tag}" />
+                      <TextBlock Text="{Binding SubstituteText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                       <Button Classes="link" FontSize="12.5" Command="{Binding EditCommand}" Content="{l:T 'Edit…'}" />
                       <Button Classes="link danger" IsVisible="{Binding IsRemovable}" Command="{Binding RemoveCommand}" Content="{l:T 'Remove'}" />
+                      <Button Classes="link" FontSize="12.5" IsVisible="{Binding IsResettable}" Command="{Binding RemoveCommand}" Content="{l:T 'Reset'}" />
                     </StackPanel>
                   </Grid>
                 </Border>

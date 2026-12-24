@@ -190,7 +190,7 @@ namespace JoinFS.Matching
                 return Accept(result, winner, request, remoteClass, remoteWtc, explanation);
             }
 
-            return NoPlausible(result, request, remoteClass, remoteWtc, explanation);
+            return NoPlausible(result, request, remoteClass, remoteWtc, explanation, original.Typerole);
         }
 
         /// <summary>
@@ -636,7 +636,7 @@ namespace JoinFS.Matching
             return result;
         }
 
-        CombinedResult NoPlausible(CombinedResult result, MatchRequest request, string remoteClass, string remoteWtc, MatchExplanation explanation)
+        CombinedResult NoPlausible(CombinedResult result, MatchRequest request, string remoteClass, string remoteWtc, MatchExplanation explanation, int statedTyperole)
         {
             explanation.NoPlausibleMatch = true;
             RankedCandidate best = explanation.Ranking.FirstOrDefault();
@@ -647,25 +647,33 @@ namespace JoinFS.Matching
                     : $"the best candidate '{best.Model.title}' reached {best.CombinedScore} (similarity {best.Similarity.Score:0.00}), below the acceptance rules";
             result.Trace.steps.Add($"Scoring (combined): no physically plausible installed model - {why}.");
 
-            // the user's configured default for the typerole is an explicit choice: use it when it is plausible
-            string requestedRole = RoleName(request.Typerole);
-            if (catalog.DefaultModels.TryGetValue(request.Typerole, out string defaultKey) && catalog.Matches.TryGetValue(defaultKey, out var match))
+            // the default of the aircraft's class, then of related classes - each one only when it is plausible for this aircraft
+            string classKey = DefaultClass.For(request, catalog.Doc8643, reference, statedTyperole);
+            if (classKey.Length == 0)
             {
-                RankedCandidate defaultRank = explanation.Ranking.FirstOrDefault(r => r.Model.title == match.title);
-                if (defaultRank != null)
-                {
-                    result.Trace.steps.Add($"Default: using the configured default model for typerole '{requestedRole}' -> '{defaultRank.Model.title}'.");
-                    Finish(result, defaultRank.Model, MatchType.Default, request, remoteClass, remoteWtc, null, MatchAttribute.Typerole);
-                    return result;
-                }
-                result.Trace.steps.Add($"Default: the configured default for typerole '{requestedRole}' ('{match.title}') is not installed or not plausible for this aircraft.");
+                result.Trace.steps.Add("Default: the kind of aircraft is unknown (no folded designator, no class code, no typerole), so there is no default to use.");
             }
-            else
+            foreach (string key in DefaultClass.Chain(classKey))
             {
-                result.Trace.steps.Add($"Default: no default model is configured for typerole '{requestedRole}'.");
+                string name = $"'{DefaultClass.NameOf(key)}' ({key})" + (key == classKey ? "" : $", tried for '{DefaultClass.NameOf(classKey)}'");
+                Model candidate = catalog.DefaultModel(key, out bool userSet);
+                if (candidate == null)
+                {
+                    result.Trace.steps.Add($"Default: no model of class {name} is installed.");
+                    continue;
+                }
+                RankedCandidate defaultRank = explanation.Ranking.FirstOrDefault(r => r.Model.title == candidate.title && r.Model.variation == candidate.variation);
+                if (defaultRank == null)
+                {
+                    result.Trace.steps.Add($"Default: the default of class {name}, '{candidate.title}', is not plausible for this aircraft.");
+                    continue;
+                }
+                result.Trace.steps.Add($"Default: using the default of class {name} -> '{candidate.title}' ({(userSet ? "set by you" : "chosen automatically")}).");
+                Finish(result, defaultRank.Model, MatchType.Default, request, remoteClass, remoteWtc, null, MatchAttribute.ClassCode);
+                return result;
             }
 
-            result.Trace.steps.Add("Last resort: refused - substituting an implausible model (for example a light single for a wide-body) is worse than showing none; JoinFS' baseline would take the first installed model.");
+            result.Trace.steps.Add("Last resort: refused - substituting an implausible model (for example a light single for a wide-body) is worse than showing none.");
             Finish(result, null, MatchType.Default, request, remoteClass, remoteWtc, null);
             return result;
         }

@@ -14,11 +14,11 @@ namespace JoinFS.Tests
 
         static CombinedResult Match(string title, params Sub.Model[] models)
         {
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [.. models];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), MatchingData.Reference, null, MatchingData.Airlines);
             return matcher.Match(new MatchRequest(title, "", "GLID", "", "", "", false, Sub.TypeRole_Glider, ""));
         }
@@ -153,11 +153,11 @@ namespace JoinFS.Tests
         [Fact]
         public void A_single_row_designator_keeps_its_full_tag_points()
         {
-            var substitution = new Sub(null!) { engine = MatchingEngine.New };
+            var substitution = new Sub(null!);
             substitution.LoadDoc8643Index();
             substitution.models = [Model("Cessna 172 Skyhawk", "C172")];
             substitution.RebuildTitleIndex();
-            substitution.MakeIcaoIndex();
+            substitution.InvalidateDefaults();
             var matcher = new CombinedMatcher(new SubstitutionCatalog(substitution), MatchingData.Reference, null, MatchingData.Airlines);
 
             var result = matcher.Match(new MatchRequest("Cessna 172", "", "C172", "", "", "", false, 1, ""));
