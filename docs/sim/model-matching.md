@@ -265,14 +265,15 @@ pick a business jet. A remote aircraft's class: its folded designator (directly 
 Doc 8643) with the wake category, else its typerole.
 
 1. **Default:** the default of that class - the one the user set (`Default:<class>` in the matching file), else the automatic choice - used when it
-   is installed and not implausible: `MatchType.Default`. Otherwise the related classes are tried in order (GLID <-> GLIM, UHEL -> H1P -> H1T,
+   is installed and not implausible: `MatchType.Default`. When the user's default is implausible for the aircraft, the automatic one of the same
+   class is tried. Otherwise the related classes are tried in order (GLID <-> GLIM, UHEL -> H1P -> H1T,
    L2J -> L2J/L, L2J/H, L3J ...); gliders and motor gliders finally try a light single (`L1P`), a microlight aeroplane goes straight to it;
    gyrocopters and microlight helicopters try the helicopters, lightest first (H1P, H1T, H2T); balloons and airships try nothing else.
 2. **Last resort:** **refused**; no model is better than an implausible one (a light single for a wide-body). The report says so.
 
 **Automatic choice** (`DefaultModelPicker`), recomputed whenever the model list or a learned tag changes, never written to the matching file.
 Only models with a recognised designator (directly or through an alias) take part, and only when their measured data does not contradict it
-(plausibility gate, engine kind). In each class, in this order: tag from the model's own cfg before a tag guessed from the title; a guessed tag that is
+(plausibility gate, engine kind). In each class, in this order: a tag that was read (cfg, CSL package, live) before a tag guessed from the title (only FS2024 guesses); a guessed tag that is
 an ordinary word (`BABY`, `HAWK`) only counts when the title also names the type by its reference row or manufacturer; a title that names the
 aircraft before one that only carries the tag (the ApronLife jetway helper tagged B772); the class' typical types in order (C172, C152, C182, PA-28 ...;
 A320 family before B737 family ...); then physical similarity to the most typical type; then title and variation. A class without a fitting model

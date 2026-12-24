@@ -261,7 +261,9 @@ See §3.
   - **Automatic default models** are chosen in the background: `InvalidateDefaults` only schedules
     one debounced pass on the thread pool, which publishes the whole result with one volatile write.
     Readers (`DefaultModel`, `EffectiveDefault`) take the last result without computing, and check
-    it against the title index so a model that is no longer installed is never returned.
+    it against the title index so a model that is no longer installed is never returned. When a pass
+    changes the choice, it posts to the sim thread to match the objects again that have no model
+    (`Sim.MatchObjectsWithoutModel`): they may have been matched before the first pass was done.
   - **Rule:** no Substitution lock is ever held across file I/O, a folder scan, or a network
     fetch, so the sim thread can never wait behind them.
 - **UI prompts.** Unchanged: `main.schedule*` volatile flags and `main.EnqueueCommand`.
@@ -696,8 +698,8 @@ likely causes of stalls.
     objects)` writes them on the caller's thread.
   - `MainForm.CheckRecording` no longer holds `conch` while it shows the save dialog and saves.
 - **Phase 2d: done.**
-  - Substitution's collections are copy-on-write: `models`, the ICAO indexes (one `ModelIndexes`
-    object), `matches`, `masquerades`, `prefixList`, `modelBanList`, and the package and title
+  - Substitution's collections are copy-on-write: `models`, the title indexes, the automatic default
+    models, `matches`, `masquerades`, `prefixList`, `modelBanList`, and the package and title
     folder indexes. Readers take no lock. Writers build a new collection (or a copy) under the short
     `writeLock` and swap the reference.
   - Deviation from §2.4: rather than a separate overlay, a live addition outside a scan copies the

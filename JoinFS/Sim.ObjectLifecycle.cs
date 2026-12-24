@@ -379,6 +379,40 @@ namespace JoinFS
         }
 
         /// <summary>
+        /// Match the objects that have no model again (sim thread): the default models have changed since they were matched
+        /// </summary>
+        internal void MatchObjectsWithoutModel()
+        {
+            foreach (Obj obj in objectList)
+            {
+                if (obj == creatingObject || CanTakeModelNow(obj) == false) continue;
+
+                bool failed = obj.failed;
+                UpdateObject(obj, obj.ownerModel, obj.ownerLivery, obj.ownerIcaoType, obj.ownerIcaoAirline, obj.ownerClassCode, obj.ownerWtc, obj.ownerClassCodeConfirmed, obj.typerole);
+                if (obj.subModel == null)
+                {
+                    // still nothing: keep the injection backoff
+                    obj.failed = failed;
+                    continue;
+                }
+                CreateModelVariables(obj);
+            }
+        }
+
+        /// <summary>
+        /// An injected object without a model that can still be given one. SimConnect fixes the model when it creates the object;
+        /// the X-Plane plugin takes a new model with any update.
+        /// </summary>
+        internal static bool CanTakeModelNow(Obj obj)
+        {
+#if XPLANE || CONSOLE
+            return obj.Injected && obj.subModel == null;
+#else
+            return obj.Injected && obj.subModel == null && obj.Created == false;
+#endif
+        }
+
+        /// <summary>
         /// Update object position directly
         /// </summary>
         /// <param name="obj">Object</param>

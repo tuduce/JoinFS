@@ -49,6 +49,7 @@ namespace JoinFS
 
             // set main form
             this.main = main;
+            defaultsChanged = () => main?.SimCommand(sim => sim.MatchObjectsWithoutModel());
         }
 
         /// <summary>
@@ -327,6 +328,12 @@ namespace JoinFS
         /// <summary>Tests only: replaces the real choice (<see cref="Matching.DefaultModelPicker.Pick"/>)</summary>
         internal Func<IReadOnlyList<Model>, Dictionary<string, Model>> pickDefaults;
 
+        /// <summary>
+        /// Called after a pass published a choice that differs from the one before: aircraft matched in the meantime may have found no default
+        /// (before the first pass there is none at all), so they are matched again. Replaced by tests.
+        /// </summary>
+        internal Action defaultsChanged;
+
         /// <summary>1 while a pass is scheduled and has not started yet</summary>
         int defaultsPassScheduled;
         readonly object defaultsTimerLock = new();
@@ -356,23 +363,40 @@ namespace JoinFS
         /// <summary>Choose the automatic defaults now, on this thread, and publish them. A failure is logged and the last result stays.</summary>
         internal void PickDefaults()
         {
+            bool changed = false;
             lock (defaultsPassLock)
             {
-                // a change from here on schedules another pass
-                Volatile.Write(ref defaultsPassScheduled, 0);
+                // a change from here on schedules another pass; a full fence, so the model list is not read before the flag is cleared
+                Interlocked.Exchange(ref defaultsPassScheduled, 0);
                 try
                 {
                     IReadOnlyList<Model> installed = models;
-                    automaticDefaults = pickDefaults != null
+                    Dictionary<string, Model> picked = pickDefaults != null
                         ? pickDefaults(installed)
-                        : Matching.DefaultModelPicker.Pick(installed, Matching.MatchingData.Doc8643, Reference);
+                        : Matching.DefaultModelPicker.Pick(installed, Matching.MatchingData.Doc8643, Reference, tagsMayBeGuessed: TagsMayBeGuessed);
+                    changed = !SameModels(automaticDefaults, picked);
+                    automaticDefaults = picked;
                 }
                 catch (Exception ex)
                 {
                     main?.MonitorEvent("Choosing the default models failed: " + ex.Message);
                 }
             }
+            if (changed) defaultsChanged();
         }
+
+        /// <summary>
+        /// Only the FS2024 build guesses ICAO tags from titles; the others read them from aircraft.cfg or the CSL package, or learn them live.
+        /// </summary>
+#if FS2024
+        const bool TagsMayBeGuessed = true;
+#else
+        const bool TagsMayBeGuessed = false;
+#endif
+
+        /// <summary>Both choices have the same model (title and variation) for the same classes</summary>
+        static bool SameModels(Dictionary<string, Model> a, Dictionary<string, Model> b) =>
+            a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out Model other) && other.title == pair.Value.title && other.variation == pair.Value.variation);
 
         /// <summary>class key -> automatically chosen model, as last published; a class without a fitting installed model is missing. Never computes.</summary>
         public IReadOnlyDictionary<string, Model> AutomaticDefaults => automaticDefaults;
@@ -399,8 +423,12 @@ namespace JoinFS
                 return chosen;
             }
             userSet = false;
-            return AutomaticDefaults.TryGetValue(classKey, out Model automatic) ? InstalledInstanceOf(automatic) : null;
+            return AutomaticDefault(classKey);
         }
+
+        /// <summary>The automatic default model of an aircraft class, whatever the user set; null when there is none.</summary>
+        public Model AutomaticDefault(string classKey) =>
+            AutomaticDefaults.TryGetValue(classKey, out Model automatic) ? InstalledInstanceOf(automatic) : null;
 
         /// <summary>
         /// What an aircraft of this class falls back to when nothing better fits: the class' own default, else the first default along its chain of
@@ -640,7 +668,7 @@ namespace JoinFS
         // Substitution is read from several threads (the sim thread matches and masquerades as
         // objects appear; the UI shows lists) while it is rebuilt on others (Load/Scan on the thread
         // pool, Match on the app thread, the edit dialogs on the UI thread). So its collections -
-        // models, the ICAO indexes, matches, masquerades, prefixList, modelBanList - are copy-on-write:
+        // models, the title indexes, the automatic defaults, matches, masquerades, prefixList, modelBanList - are copy-on-write:
         // a published collection is never changed; a writer builds a new one (or a copy) and swaps
         // the reference. Readers take no lock. Writers take writeLock, briefly - never across a scan,
         // a file read or a download. Model objects themselves are still updated in place (single
@@ -1056,7 +1084,7 @@ namespace JoinFS
             if (changed)
             {
                 model.RefreshIcaoDerived(doc8643Lookup);
-                // a learned designator can change a model's class: the automatic defaults are chosen again on next use
+                // a learned designator can change a model's class: the automatic defaults are chosen again in the background
                 InvalidateDefaults();
                 main.ScheduleSubstitutionSave();
             }
@@ -3272,7 +3300,7 @@ namespace JoinFS
 
                 // make prefix list
                 MakePrefixList();
-                // make ICAO indexes
+                // choose the automatic defaults again
                 InvalidateDefaults();
             }
             else
@@ -3324,7 +3352,7 @@ namespace JoinFS
 
                 // make prefix list
                 MakePrefixList();
-                // make ICAO indexes
+                // choose the automatic defaults again
                 InvalidateDefaults();
             }
             else

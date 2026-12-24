@@ -142,5 +142,53 @@ namespace JoinFS.Tests
 
             Assert.Same(cessna, s.DefaultModel("L1P", out _));
         }
+
+        [Fact]
+        public void An_aircraft_matched_before_the_first_pass_can_be_matched_again_when_the_defaults_are_published()
+        {
+            var s = new Sub(null!) { pickDefaultsInline = false, defaultsDebounce = TimeSpan.FromMilliseconds(20) };
+            s.LoadDoc8643Index();
+            Replace(s, Model("Cessna 172 Skyhawk", "C172", "Cessna"));
+            MatchRequest glider = new("Diana 2: Default", "", "SZD-56-2", "", "", "L", false, Sub.TypeRole_Glider, "");
+            Assert.Null(s.Resolve(glider).model);
+
+            Sub.Model? matchedAgain = null;
+            using ManualResetEventSlim published = new(false);
+            s.defaultsChanged = () => { matchedAgain = s.Resolve(glider).model; published.Set(); };
+            s.InvalidateDefaults();
+
+            Assert.True(published.Wait(TimeSpan.FromSeconds(10)));
+            Assert.Equal("Cessna 172 Skyhawk", matchedAgain?.title);
+        }
+
+        [Fact]
+        public void A_pass_that_chooses_the_same_models_does_not_ask_for_matching_again()
+        {
+            var s = Create(Model("Cessna 172 Skyhawk", "C172", "Cessna"));
+            int changes = 0;
+            s.defaultsChanged = () => changes++;
+
+            s.PickDefaults();
+            Assert.Equal(0, changes);
+
+            Replace(s, Model("Piper Cherokee", "P28A", "Piper"));
+            s.PickDefaults();
+            Assert.Equal(1, changes);
+        }
+
+        [Fact]
+        public void Only_an_injected_object_without_a_model_that_is_not_in_the_simulator_yet_is_matched_again()
+        {
+            static Sim.Obj Remote() => new Sim.Plane(JoinFS.Net.NodeId.FromLegacy(0x0A000001, 6112, 1), 1);
+            var waiting = Remote();
+            var matched = Remote();
+            matched.subModel = Model("Cessna 172 Skyhawk", "C172");
+            var created = Remote();
+            created.simId = 5;
+
+            Assert.True(Sim.CanTakeModelNow(waiting));
+            Assert.False(Sim.CanTakeModelNow(matched));
+            Assert.False(Sim.CanTakeModelNow(created));
+        }
     }
 }

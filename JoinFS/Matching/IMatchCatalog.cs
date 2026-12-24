@@ -15,6 +15,8 @@ namespace JoinFS.Matching
         IReadOnlyDictionary<string, Model> Matches { get; }
         /// <summary>The default model of an aircraft class (<see cref="DefaultClass"/>): the user's choice, else the automatic one; null when there is none</summary>
         Model DefaultModel(string classKey, out bool userSet);
+        /// <summary>The automatic default model of an aircraft class, whatever the user set; null when there is none</summary>
+        Model AutomaticDefault(string classKey);
         Model GetModel(string title);
         Model GetModel(string title, string variation);
         Doc8643 Doc8643 { get; }
@@ -55,6 +57,7 @@ namespace JoinFS.Matching
         public IReadOnlyList<Model> Models => substitution.models;
         public IReadOnlyDictionary<string, Model> Matches => substitution.matches;
         public Model DefaultModel(string classKey, out bool userSet) => substitution.DefaultModel(classKey, out userSet);
+        public Model AutomaticDefault(string classKey) => substitution.AutomaticDefault(classKey);
         public Model GetModel(string title) => substitution.GetModel(title);
         public Model GetModel(string title, string variation) => substitution.GetModel(title, variation);
         public Doc8643 Doc8643 => MatchingData.Doc8643;

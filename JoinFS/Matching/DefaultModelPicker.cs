@@ -21,7 +21,11 @@ namespace JoinFS.Matching
     public static class DefaultModelPicker
     {
         /// <summary>class key -> chosen model, for every class that has at least one fitting model</summary>
-        public static Dictionary<string, Model> Pick(IEnumerable<Model> models, Doc8643 doc8643, ReferenceSpecs reference, SimilarityScorer scorer = null)
+        /// <param name="tagsMayBeGuessed">
+        /// The build guesses ICAO tags from titles (FS2024). The models file does not keep which tags were guessed, so there only a tag whose class
+        /// code is confirmed counts as read. The other builds only have tags that were read (aircraft.cfg, CSL package, live).
+        /// </param>
+        public static Dictionary<string, Model> Pick(IEnumerable<Model> models, Doc8643 doc8643, ReferenceSpecs reference, SimilarityScorer scorer = null, bool tagsMayBeGuessed = true)
         {
             scorer ??= new SimilarityScorer();
             Dictionary<string, (Model model, Rank rank)> best = new(StringComparer.OrdinalIgnoreCase);
@@ -46,7 +50,7 @@ namespace JoinFS.Matching
                     namesByDesignator[designator] = names;
                 }
 
-                bool confirmed = model.classCodeConfirmed && !model.icaoGuessed;
+                bool confirmed = HasReadTag(model, tagsMayBeGuessed);
                 // a guessed tag counts only when the title names that type: a word that happens to be a designator ("Reno Baby Boomer" -> BABY,
                 // "CGS Hawk" -> HAWK) or a common model name ("Kodiak Commuter" -> the Beech "Commuter", BE20) is no evidence
                 bool named = names.AreIn(model);
@@ -63,6 +67,10 @@ namespace JoinFS.Matching
             foreach (var pair in best) chosen[pair.Key] = pair.Value.model;
             return chosen;
         }
+
+        /// <summary>The model's ICAO tag was read, not guessed from its title; a model without a tag was placed by its title, which is a guess too.</summary>
+        static bool HasReadTag(Model model, bool tagsMayBeGuessed) =>
+            model.icaoType.Length > 0 && !model.icaoGuessed && (model.classCodeConfirmed || !tagsMayBeGuessed);
 
         /// <summary>Position in the class' list of typical types (lower is better, int.MaxValue when not listed) and similarity to the most typical type</summary>
         readonly record struct TypeRank(int Preferred, double Similarity);
