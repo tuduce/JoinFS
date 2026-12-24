@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using JoinFS.Properties;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace JoinFS
@@ -310,30 +311,83 @@ namespace JoinFS
 
         /// <summary>
         /// The automatic default model of every aircraft class (see Matching.DefaultClass), chosen by Matching.DefaultModelPicker.
-        /// Copy-on-write; recomputed on first use after <see cref="InvalidateDefaults"/>. Never written to the matching file: only a
-        /// default the user sets is ("Default:&lt;class&gt;=..." in <see cref="matches"/>).
+        /// Never written to the matching file: only a default the user sets ("Default:&lt;class&gt;=..." in <see cref="matches"/>) is.
+        /// Chosen in the background after <see cref="InvalidateDefaults"/> and published whole with one write; readers take the last
+        /// result and never compute (choosing walks every installed model: about 0.5 s for 10k models, too long for the sim or UI thread).
         /// </summary>
-        volatile Dictionary<string, Model> automaticDefaults;
+        volatile Dictionary<string, Model> automaticDefaults = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Set when the model list or a model's ICAO tag changed and the automatic defaults must be chosen again</summary>
-        volatile bool defaultsStale = true;
+        /// <summary>How long after a change the automatic defaults are chosen again; changes within that time share one pass</summary>
+        internal TimeSpan defaultsDebounce = TimeSpan.FromMilliseconds(250);
 
-        /// <summary>The automatic defaults have to be chosen again (the model list or a model's ICAO tag changed). Cheap: the work is done on next use.</summary>
-        public void InvalidateDefaults() => defaultsStale = true;
+        /// <summary>Tests only: choose the defaults inside <see cref="InvalidateDefaults"/>, so they can be read right after a change</summary>
+        internal bool pickDefaultsInline = PickDefaultsInlineByDefault;
+        internal static bool PickDefaultsInlineByDefault;
 
-        /// <summary>class key -> automatically chosen model; a class without a fitting installed model is missing</summary>
-        public IReadOnlyDictionary<string, Model> AutomaticDefaults
+        /// <summary>Tests only: replaces the real choice (<see cref="Matching.DefaultModelPicker.Pick"/>)</summary>
+        internal Func<IReadOnlyList<Model>, Dictionary<string, Model>> pickDefaults;
+
+        /// <summary>1 while a pass is scheduled and has not started yet</summary>
+        int defaultsPassScheduled;
+        readonly object defaultsTimerLock = new();
+        readonly object defaultsPassLock = new();
+        System.Threading.Timer defaultsTimer;
+
+        /// <summary>
+        /// The model list or a model's ICAO tag changed: choose the automatic defaults again. Cheap, any thread: the work runs on the thread pool
+        /// after <see cref="defaultsDebounce"/>, once for a burst of changes. Until it is done readers get the previous result.
+        /// </summary>
+        public void InvalidateDefaults()
         {
-            get
+            if (pickDefaultsInline)
             {
-                if (defaultsStale || automaticDefaults == null)
-                {
-                    // cleared first, so a change while this runs asks for another pass
-                    defaultsStale = false;
-                    automaticDefaults = Matching.DefaultModelPicker.Pick(models, Matching.MatchingData.Doc8643, Reference);
-                }
-                return automaticDefaults;
+                PickDefaults();
+                return;
             }
+            // a pass is already scheduled and has not started: it will see this change too
+            if (Interlocked.Exchange(ref defaultsPassScheduled, 1) != 0) return;
+            lock (defaultsTimerLock)
+            {
+                defaultsTimer ??= new System.Threading.Timer(_ => PickDefaults(), null, Timeout.Infinite, Timeout.Infinite);
+                defaultsTimer.Change(defaultsDebounce, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        /// <summary>Choose the automatic defaults now, on this thread, and publish them. A failure is logged and the last result stays.</summary>
+        internal void PickDefaults()
+        {
+            lock (defaultsPassLock)
+            {
+                // a change from here on schedules another pass
+                Volatile.Write(ref defaultsPassScheduled, 0);
+                try
+                {
+                    IReadOnlyList<Model> installed = models;
+                    automaticDefaults = pickDefaults != null
+                        ? pickDefaults(installed)
+                        : Matching.DefaultModelPicker.Pick(installed, Matching.MatchingData.Doc8643, Reference);
+                }
+                catch (Exception ex)
+                {
+                    main?.MonitorEvent("Choosing the default models failed: " + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>class key -> automatically chosen model, as last published; a class without a fitting installed model is missing. Never computes.</summary>
+        public IReadOnlyDictionary<string, Model> AutomaticDefaults => automaticDefaults;
+
+        /// <summary>
+        /// The installed model a published automatic pick stands for now: null when a scan or removal dropped it since it was chosen, the
+        /// current instance when the list was rebuilt. The title index is exact at once, unlike the picks (see <see cref="InvalidateDefaults"/>).
+        /// </summary>
+        Model InstalledInstanceOf(Model picked)
+        {
+#if FS2024
+            return GetModel(picked.title, picked.variation);
+#else
+            return GetModel(picked.title);
+#endif
         }
 
         /// <summary>The default model of an aircraft class: the user's choice when there is one, else the automatic one; null when there is none.</summary>
@@ -345,7 +399,7 @@ namespace JoinFS
                 return chosen;
             }
             userSet = false;
-            return AutomaticDefaults.TryGetValue(classKey, out Model automatic) ? automatic : null;
+            return AutomaticDefaults.TryGetValue(classKey, out Model automatic) ? InstalledInstanceOf(automatic) : null;
         }
 
         /// <summary>
