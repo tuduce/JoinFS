@@ -247,7 +247,7 @@ See §3.
   gets its own small lock, or a concurrent queue that the UI drains. Without this, every log line
   from the sim thread would wait on the app loop.
 - **Substitution.** `Masquerade`, `GetTypeRole`, `LearnIcaoFromLiveObject`, `SubmitModel` and
-  `MakeIcaoIndex` are called from sim callbacks. Meanwhile `Load`/`Scan` run on the thread pool and
+  `InvalidateDefaults` are called from sim callbacks. Meanwhile `Load`/`Scan` run on the thread pool and
   take seconds, `Match` runs on the app thread, and the matching and scan forms run on the UI
   thread. Decided design (copy-on-write, §8.3):
   - **Reads** (`Masquerade`, `GetTypeRole`, lookups) go against an immutable `SubstitutionIndex`
@@ -258,6 +258,10 @@ See §3.
   - **Small live writes** (`LearnIcaoFromLiveObject`, `SubmitModel`) go into a small overlay
     guarded by a short lock. Reads check the overlay after the index, and the next rebuild merges
     it in.
+  - **Automatic default models** are chosen in the background: `InvalidateDefaults` only schedules
+    one debounced pass on the thread pool, which publishes the whole result with one volatile write.
+    Readers (`DefaultModel`, `EffectiveDefault`) take the last result without computing, and check
+    it against the title index so a model that is no longer installed is never returned.
   - **Rule:** no Substitution lock is ever held across file I/O, a folder scan, or a network
     fetch, so the sim thread can never wait behind them.
 - **UI prompts.** Unchanged: `main.schedule*` volatile flags and `main.EnqueueCommand`.

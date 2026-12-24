@@ -49,9 +49,10 @@ namespace JoinFS.Matching
                 bool confirmed = model.classCodeConfirmed && !model.icaoGuessed;
                 // a guessed tag counts only when the title names that type: a word that happens to be a designator ("Reno Baby Boomer" -> BABY,
                 // "CGS Hawk" -> HAWK) or a common model name ("Kodiak Commuter" -> the Beech "Commuter", BE20) is no evidence
-                if (!confirmed && !names.AreIn(model)) continue;
+                bool named = names.AreIn(model);
+                if (!confirmed && !named) continue;
 
-                Rank rank = new(confirmed, names.AreIn(model), typeRank);
+                Rank rank = new(confirmed, named, typeRank);
                 if (!best.TryGetValue(key, out var current) || Better(model, rank, current.model, current.rank))
                 {
                     best[key] = (model, rank);
