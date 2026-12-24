@@ -380,10 +380,13 @@ namespace JoinFS
                 if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
                 string rest = key[prefix.Length..];
                 if (rest.Length == 0) return true;
-                if (System.Text.RegularExpressions.Regex.IsMatch(rest, @"^ [A-Z]\d[A-Z] [A-Z]$")) return true;
+                if (LegacyClassSuffix.IsMatch(rest)) return true;
             }
             return false;
         }
+
+        /// <summary>" &lt;class code&gt; &lt;wake category&gt;"; a type can have two wake categories ("L/M": BE20, B350, JS31...)</summary>
+        static readonly System.Text.RegularExpressions.Regex LegacyClassSuffix = new(@"^ [A-Z]\d[A-Z] [A-Z](/[A-Z])?$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         static readonly Lazy<List<string>> LegacyDefaultPrefixes = new(() =>
         {

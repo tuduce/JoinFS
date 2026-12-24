@@ -318,6 +318,8 @@ namespace JoinFS.Tests
         [InlineData("Default Glider", true)]
         [InlineData("Default Airliner L2J M", true)]
         [InlineData("Default Rotorcraft H2T L", true)]
+        [InlineData("Default TwinProp L2T L/M", true)]
+        [InlineData("Default Airliner L2J L/M/H", false)]
         [InlineData("Default:L1P", false)]
         [InlineData("Default SingleProp Cessna", false)]
         [InlineData("Cessna 172 Skyhawk", false)]
@@ -336,6 +338,7 @@ namespace JoinFS.Tests
                 ["Default SingleProp"] = cessna,
                 ["Default Airliner L2J M"] = cessna,
                 ["Default Balloon"] = cessna,
+                ["Default TwinProp L2T L/M"] = cessna,
                 ["Some Other Plane"] = cessna,
                 [DefaultClass.KeyPrefix + "L1P"] = cessna,
             };
