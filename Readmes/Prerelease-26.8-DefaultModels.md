@@ -13,7 +13,7 @@
 
 ## Changes
 
-- **One matching engine.** The classic matching engine and the `--classicmatching` start parameter are removed; the smart engine introduced in 26.6 is the only one.
+- **One matching engine.** The classic matching engine is removed, and the `--classicmatching` start parameter does nothing any more (it is accepted and logged, so old shortcuts keep working); the smart engine introduced in 26.6 is the only one.
 - **Your old default entries are removed.** On first start, the old "Default SingleProp", "Default Airliner L2J M" … lines are taken out of your matching file. They were chosen blindly (which is why some installations showed a bulldozer or an A330 as default). Your own substitutions stay. If you had set a default yourself, set it again in Settings › Model Matching.
 
 ## For testers

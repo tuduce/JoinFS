@@ -127,6 +127,8 @@ namespace JoinFS
         public bool settingsAtcFsd = false;
         /// <summary>The command line had <c>-atc</c> or <c>-airport</c>: logged once at startup</summary>
         bool oldAtcArgument = false;
+        /// <summary>The command line had <c>-classicmatching</c> (the classic engine is gone): logged once at startup</summary>
+        bool oldClassicMatchingArgument = false;
         public ushort settingsAtcFsdPort = DEFAULT_ATC_FSD_PORT;
         public bool settingsWhazzupPublic = false;
         public float settingsWhazzupDelay = 1.0f;
@@ -576,6 +578,11 @@ namespace JoinFS
                             case "-atc":
                                 // the old manual ATC mode is gone (docs/ATC/atc-fsd-plan.md D11): accepted and ignored, with a log line
                                 oldAtcArgument = true;
+                                break;
+
+                            case "-classicmatching":
+                                // the classic matching engine is gone: accepted and ignored, with a log line
+                                oldClassicMatchingArgument = true;
                                 break;
 
                             case "-airport":
@@ -1041,6 +1048,10 @@ namespace JoinFS
                 if (oldAtcArgument)
                 {
                     MonitorEvent("The command-line options -atc and -airport no longer do anything: to control, log in with an ATC client (for example EuroScope) and start JoinFS with -fsd or turn on the ATC client connection in Settings");
+                }
+                if (oldClassicMatchingArgument)
+                {
+                    MonitorEvent("The command-line option --classicmatching no longer does anything: the smart matching engine is the only one");
                 }
                 notes = new Notes(this);
                 stats = new Stats();

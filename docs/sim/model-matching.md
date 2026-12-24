@@ -1,7 +1,7 @@
 # Model matching
 
 How JoinFS decides which installed model stands in for a remote aircraft. There is one engine (`CombinedMatcher`); the former Classic engine and
-its `--classicmatching` parameter were removed. Where this page still compares with "JoinFS today", it describes that former engine for reference.
+its `--classicmatching` parameter were removed (the parameter is still accepted, ignored and logged, so old shortcuts keep starting JoinFS). Where this page still compares with "JoinFS today", it describes that former engine for reference.
 
 ## Where it lives
 
