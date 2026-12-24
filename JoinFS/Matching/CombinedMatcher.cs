@@ -662,7 +662,16 @@ namespace JoinFS.Matching
                     result.Trace.steps.Add($"Default: no model of class {name} is installed.");
                     continue;
                 }
-                RankedCandidate defaultRank = explanation.Ranking.FirstOrDefault(r => r.Model.title == candidate.title && r.Model.variation == candidate.variation);
+                RankedCandidate defaultRank = Plausible(candidate);
+                if (defaultRank == null && userSet)
+                {
+                    // the user's choice does not fit this aircraft: the automatic one of the same class still may
+                    result.Trace.steps.Add($"Default: the default of class {name} set by you, '{candidate.title}', is not plausible for this aircraft.");
+                    userSet = false;
+                    candidate = catalog.AutomaticDefault(key);
+                    if (candidate == null) continue;
+                    defaultRank = Plausible(candidate);
+                }
                 if (defaultRank == null)
                 {
                     result.Trace.steps.Add($"Default: the default of class {name}, '{candidate.title}', is not plausible for this aircraft.");
@@ -676,6 +685,9 @@ namespace JoinFS.Matching
             result.Trace.steps.Add("Last resort: refused - substituting an implausible model (for example a light single for a wide-body) is worse than showing none.");
             Finish(result, null, MatchType.Default, request, remoteClass, remoteWtc, null);
             return result;
+
+            // the ranking holds every installed model that is not physically implausible for the aircraft
+            RankedCandidate Plausible(Model model) => explanation.Ranking.FirstOrDefault(r => r.Model.title == model.title && r.Model.variation == model.variation);
         }
     }
 }

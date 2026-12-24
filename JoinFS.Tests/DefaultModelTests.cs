@@ -311,6 +311,54 @@ namespace JoinFS.Tests
             Assert.Contains(trace.steps, step => step.Contains("'Balloon' (BALL)"));
         }
 
+        [Fact]
+        public void A_user_default_that_does_not_fit_gives_way_to_the_automatic_one_of_the_class()
+        {
+            // a P-51 is a single piston, but more than 8 times as heavy as a glider
+            var mustang = Model("P-51D Mustang", "P51", manufacturer: "North American");
+            var s = Create(Model("Cessna 172 Skyhawk", "C172", manufacturer: "Cessna"), mustang);
+            s.matches = new() { [DefaultClass.KeyPrefix + "L1P"] = mustang };
+
+            var (model, _, trace) = s.Resolve(new MatchRequest("Diana 2: Default", "", "SZD-56-2", "", "", "L", false, Sub.TypeRole_Glider, ""));
+
+            Assert.Equal("Cessna 172 Skyhawk", model!.title);
+            Assert.Contains(trace.steps, step => step.Contains("set by you, 'P-51D Mustang', is not plausible"));
+            Assert.Contains(trace.steps, step => step.Contains("'Cessna 172 Skyhawk' (chosen automatically)"));
+        }
+
+        // ---- tags that were read, in builds that never guess (all but FS2024) -------------------------------------------------------
+
+        static Dictionary<string, Sub.Model> PickWithoutGuessing(params Sub.Model[] models) =>
+            DefaultModelPicker.Pick(models, MatchingData.Doc8643, MatchingData.Reference, tagsMayBeGuessed: false);
+
+        [Fact]
+        public void A_scanned_tag_counts_as_read_even_when_the_title_names_nothing()
+        {
+            var trainer = Model("Flight School Trainer G-ABCD", "C172", confirmed: false);
+
+            Assert.Same(trainer, PickWithoutGuessing(trainer)["L1P"]);
+            // FS2024 cannot tell that tag from a guessed one
+            Assert.Empty(DefaultModelPicker.Pick([trainer], MatchingData.Doc8643, MatchingData.Reference, tagsMayBeGuessed: true));
+        }
+
+        [Fact]
+        public void A_model_seen_live_does_not_outrank_a_more_typical_scanned_one()
+        {
+            var seen = Model("Piper Cherokee", "P28A", confirmed: true, manufacturer: "Piper");
+            var scanned = Model("Cessna 172 Skyhawk", "C172", confirmed: false, manufacturer: "Cessna");
+
+            Assert.Same(scanned, PickWithoutGuessing(seen, scanned)["L1P"]);
+        }
+
+        [Fact]
+        public void A_model_placed_by_its_title_loses_to_one_with_a_read_tag()
+        {
+            var untagged = Model("Cessna 172 Skyhawk", "", confirmed: false, manufacturer: "Cessna");
+            var tagged = Model("Piper Cherokee", "P28A", confirmed: false, manufacturer: "Piper");
+
+            Assert.Same(tagged, PickWithoutGuessing(untagged, tagged)["L1P"]);
+        }
+
         // ---- the old typerole defaults ---------------------------------------------------------------------------------------------
 
         [Theory]
