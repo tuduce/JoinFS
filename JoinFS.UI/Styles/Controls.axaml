@@ -174,13 +174,13 @@
 
   <!-- Primary, done: green, for a button whose action is in force (the mesh was created). -->
   <Style Selector="Button.primary.positive">
-    <Setter Property="Background" Value="{DynamicResource PositiveBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PositiveFillBrush}" />
   </Style>
   <Style Selector="Button.primary.positive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource PositiveBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PositiveFillBrush}" />
   </Style>
   <Style Selector="Button.primary.positive:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource PositiveBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PositiveFillBrush}" />
   </Style>
 
   <!-- Link: a blue text button, used for row actions and "Open ..." links. -->

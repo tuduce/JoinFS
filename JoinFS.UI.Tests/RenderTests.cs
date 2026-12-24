@@ -17,7 +17,7 @@ namespace JoinFS.UI.Tests;
 /// <summary>
 /// Draws every screen in a headless window. This is where a wrong binding path, a missing resource or a template
 /// that does not resolve shows up: Avalonia only logs those at run time, so the tests listen for them.
-/// Set JOINFS_UI_SCREENSHOTS to a folder to also keep a PNG of each screen.
+/// Set JOINFS_UI_SCREENSHOTS to a folder to also keep a PNG of each screen, and JOINFS_UI_THEME=dark to draw them in the dark theme.
 /// </summary>
 public class RenderTests
 {

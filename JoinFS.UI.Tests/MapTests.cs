@@ -587,7 +587,9 @@ public class MapViewRenderTests
             window.CaptureRenderedFrame()?.Save(Path.Combine(folder, "map-checker.png"));
         }
 
-        // a tile was drawn: its colour is somewhere on the map
+        // a tile was drawn: its colour is somewhere on the map (in the light theme, which lays no shade over the tiles)
+        window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+        Pump(2);
         using WriteableBitmap? frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         Assert.True(HasColour(frame!, Color.Parse("#F2E9D0")) || HasColour(frame!, Color.Parse("#B7D2A8")));

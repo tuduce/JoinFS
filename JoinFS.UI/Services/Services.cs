@@ -625,6 +625,7 @@ public sealed class Preferences
 {
     // User Interface
     public bool AlwaysOnTop { get; set; }
+    public UiTheme Theme { get; set; } = UiTheme.Light;
     public MapStyle MapStyle { get; set; } = MapStyle.Standard;
 
     // Simulator
@@ -752,6 +753,13 @@ public interface IMapTileSource
 
     /// <summary>The encoded image (PNG or JPEG) of one tile, or null when there is none and none is coming (offline, not found).</summary>
     Task<byte[]?> GetTileAsync(int zoom, int x, int y, CancellationToken cancellationToken);
+}
+
+/// <summary>The colours of the user interface.</summary>
+public enum UiTheme
+{
+    Light,
+    Dark,
 }
 
 /// <summary>Which pictures the Home map is made of.</summary>

@@ -23,6 +23,7 @@ JoinFS\bin\FS2024-Debug\net10.0-windows\JoinFS-FS2024-Debug.exe
 
 dotnet test JoinFS.UI.Tests/JoinFS.UI.Tests.csproj
 JOINFS_UI_SCREENSHOTS=<folder> dotnet test ...           # also keeps a PNG of every screen
+JOINFS_UI_THEME=dark JOINFS_UI_SCREENSHOTS=<folder> dotnet test JoinFS.UI.Tests --filter RenderTests   # the same in the dark theme
 ```
 
 ## How to tell which one you are running
@@ -109,6 +110,14 @@ compacts the window, fetches the SimBrief plan if there is a username, and picks
 simulator is connected and the scan is done, the way the automatic join of a later launch waits; if the simulator is not connected yet when the
 card closes, that automatic join takes the saved pick when it connects. Nothing is saved before the card closes.
 
+## Light and dark theme
+
+Settings → User Interface → Theme chooses between Light (the default) and Dark. The choice is `Preferences.Theme` (the `Theme` setting of the
+live app); `App.FollowTheme` applies it to every window at once, without a restart. Both themes are the same tokens with other values
+(see "Tokens" under Layout), so a view that uses only tokens, through `DynamicResource`, needs nothing of its own for the dark theme. A control that draws
+itself asks `ThemeBrush` at each drawing and redraws on `ActualThemeVariantChanged` (`SeekBar`, `MapView`). The map's tiles are bright pictures in
+either theme; the dark one lays a shade over them. `ThemeTests` checks that the text colours stand out enough from their backgrounds in both.
+
 ## Languages
 
 The UI is in the languages the old forms had: German, Spanish, French, Italian, Korean, Dutch, Portuguese (Brazilian) and Russian,
@@ -146,7 +155,8 @@ Old things the new UI does not take over.
 | `Views/` | AXAML. `App.axaml` maps each view model to its view |
 
 - **Tokens.** Avalonia cannot parse `oklch()`. `util/gen_tokens.py` turns the design's oklch values into sRGB and keeps each
-  original in a comment. Edit the table in the script and regenerate; do not edit `Tokens.axaml` by hand.
+  original in a comment. Edit the table in the script and regenerate (`python JoinFS.UI/util/gen_tokens.py JoinFS.UI/Styles/Tokens.axaml`); do not
+  edit `Tokens.axaml` by hand. The table has a light value for each token, and a dark one where it differs. The light values are the design's, the dark ones our own.
 - **Tabs and overlays reach the shell only through `IShell`** (go to a tab, show an overlay, join a hub), so they do not know each other.
 - **The real app stays behind the service interfaces.** The sim, the network and settings are reached through `ISimulatorLink`,
   `INetworkLink`, `ISettingsStore` and the like; this project never references `Main`, a form or `Settings`. The adapters live in

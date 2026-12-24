@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using JoinFS.UI.Services;
 using JoinFS.UI.ViewModels;
+using JoinFS.UI.ViewModels.Tabs;
 using JoinFS.UI.Views;
 
 namespace JoinFS.UI;
@@ -23,6 +26,7 @@ public partial class App : Application
             MainWindow window = new();
             UiHost.MainWindowOrNull = window;
             MainViewModel viewModel = new(UiHost.CreateServices());
+            FollowTheme(viewModel.Settings.UserInterface);
             window.DataContext = viewModel;
             desktop.MainWindow = window;
 
@@ -63,5 +67,18 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Shows every window in the theme chosen in Settings → User Interface, now and whenever the choice changes.</summary>
+    internal void FollowTheme(UserInterfaceSettingsViewModel settings)
+    {
+        Apply();
+        settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UserInterfaceSettingsViewModel.Theme))
+                Apply();
+        };
+
+        void Apply() => RequestedThemeVariant = settings.Theme == UiTheme.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
     }
 }

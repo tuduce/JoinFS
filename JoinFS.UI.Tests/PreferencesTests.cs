@@ -22,12 +22,13 @@ public class PreferencesTests
     {
         (MainViewModel main, _) = Open(new Preferences
         {
-            AlwaysOnTop = true, ConnectOnLaunch = false, CircleOfActivityNm = 120, FollowDistanceM = 300, LowBandwidth = true,
+            AlwaysOnTop = true, Theme = UiTheme.Dark, ConnectOnLaunch = false, CircleOfActivityNm = 120, FollowDistanceM = 300, LowBandwidth = true,
             ChooseOwnPort = true, LocalPort = 41000, Password = "secret", HubMode = true, HubName = "My Hub", HubVoice = "voice.example", Tcas = true,
             XPlaneAddress = "192.168.1.5",
         }, xplane: true);
 
         Assert.True(main.Settings.UserInterface.AlwaysOnTop);
+        Assert.Equal(UiTheme.Dark, main.Settings.UserInterface.SelectedThemeOption.Theme);
         Assert.False(main.Settings.Simulator.ConnectOnLaunch);
         Assert.Equal(120, main.Settings.Simulator.CircleOfActivityNm);
         Assert.Equal(300, main.Settings.Simulator.FollowDistanceM);

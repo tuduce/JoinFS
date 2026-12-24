@@ -224,6 +224,9 @@
     <Setting Name="ToolTips" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
+    <Setting Name="Theme" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Light</Value>
+    </Setting>
     <Setting Name="MapStyle" Type="System.String" Scope="User">
       <Value Profile="(Default)">Standard</Value>
     </Setting>

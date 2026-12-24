@@ -8,6 +8,7 @@
              xmlns:v="using:JoinFS.UI.Views"
              x:Class="JoinFS.UI.App"
              RequestedThemeVariant="Light">
+  <!-- Light until App.FollowTheme sets the theme the user chose. -->
 
   <Application.Resources>
     <ResourceDictionary>
@@ -16,22 +17,6 @@
         <ResourceInclude Source="avares://JoinFS.UI/Styles/Icons.axaml" />
         <ResourceInclude Source="avares://JoinFS.UI/Styles/Moth.axaml" />
       </ResourceDictionary.MergedDictionaries>
-
-      <!-- Fluent's input colours, pointed at the design's borders and accent. -->
-      <StaticResource x:Key="TextControlBorderBrush" ResourceKey="BorderInputBrush" />
-      <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="BorderButtonBrush" />
-      <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AccentBrush" />
-      <StaticResource x:Key="TextControlBackground" ResourceKey="SurfaceBrush" />
-      <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SurfaceBrush" />
-      <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SurfaceBrush" />
-      <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="BorderInputBrush" />
-      <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="BorderButtonBrush" />
-      <StaticResource x:Key="ComboBoxBorderBrushFocused" ResourceKey="AccentBrush" />
-      <StaticResource x:Key="ComboBoxBackground" ResourceKey="SurfaceBrush" />
-      <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="SurfaceBrush" />
-      <!-- The picker's placeholder is a joined hub's name, so it reads like a selection, not like a hint. -->
-      <StaticResource x:Key="ComboBoxPlaceHolderForeground" ResourceKey="TextBrush" />
-      <StaticResource x:Key="ComboBoxPlaceHolderForegroundFocused" ResourceKey="TextBrush" />
     </ResourceDictionary>
   </Application.Resources>
 
@@ -39,6 +24,7 @@
     <FluentTheme>
       <FluentTheme.Palettes>
         <ColorPaletteResources x:Key="Light" Accent="#0091CE" />
+        <ColorPaletteResources x:Key="Dark" Accent="#0091CE" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://JoinFS.UI/Styles/Controls.axaml" />

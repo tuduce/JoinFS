@@ -36,6 +36,7 @@ namespace JoinFS.Live
             applied = new Preferences
             {
                 AlwaysOnTop = s.AlwaysOnTop,
+                Theme = Enum.TryParse(s.Theme, out UiTheme theme) ? theme : UiTheme.Light,
                 MapStyle = Enum.TryParse(s.MapStyle, out MapStyle style) ? style : MapStyle.Standard,
                 ConnectOnLaunch = s.ConnectOnLaunch,
                 ElevationCorrection = s.ElevationCorrection,
@@ -78,6 +79,7 @@ namespace JoinFS.Live
 
             // what the dialog's OK writes, in the same places
             s.AlwaysOnTop = next.AlwaysOnTop;
+            s.Theme = next.Theme.ToString();
             s.MapStyle = next.MapStyle.ToString();
             s.ConnectOnLaunch = next.ConnectOnLaunch;
             s.ElevationCorrection = next.ElevationCorrection;
