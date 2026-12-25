@@ -221,7 +221,13 @@ public sealed partial class UserInterfaceSettingsViewModel : PersistedSettingsSe
         : base(Loc.T("User Interface"), toggle, preferences)
     {
         _alwaysOnTop = Prefs.AlwaysOnTop;
+        _theme = Prefs.Theme;
         _mapStyle = Prefs.MapStyle;
+        ThemeOptions =
+        [
+            new(UiTheme.Light, Loc.T("Light")),
+            new(UiTheme.Dark, Loc.T("Dark")),
+        ];
         MapStyleOptions =
         [
             new(MapStyle.Standard, Loc.T("OpenStreetMap")),
@@ -230,6 +236,24 @@ public sealed partial class UserInterfaceSettingsViewModel : PersistedSettingsSe
     }
 
     [ObservableProperty] private bool _alwaysOnTop;
+
+    /// <summary>Light or dark. The app follows it at once (<c>App.FollowTheme</c>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedThemeOption))]
+    private UiTheme _theme;
+
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; }
+
+    /// <summary>What the theme drop-down shows; choosing one sets <see cref="Theme"/>.</summary>
+    public ThemeOption SelectedThemeOption
+    {
+        get => ThemeOptions.First(o => o.Theme == Theme);
+        set
+        {
+            if (value is not null)
+                Theme = value.Theme;
+        }
+    }
 
     /// <summary>The pictures of the map on the Home tab.</summary>
     [ObservableProperty]
@@ -250,15 +274,19 @@ public sealed partial class UserInterfaceSettingsViewModel : PersistedSettingsSe
     }
 
     private protected override bool Persists(string? property) =>
-        property is nameof(AlwaysOnTop) or nameof(MapStyle);
+        property is nameof(AlwaysOnTop) or nameof(Theme) or nameof(MapStyle);
 
     private protected override bool Write(Preferences p)
     {
         p.AlwaysOnTop = AlwaysOnTop;
+        p.Theme = Theme;
         p.MapStyle = MapStyle;
         return true;
     }
 }
+
+/// <summary>One theme the user can choose, with the name it goes by in the drop-down.</summary>
+public sealed record ThemeOption(UiTheme Theme, string Name);
 
 /// <summary>One map the user can choose, with the name it goes by in the drop-down.</summary>
 public sealed record MapStyleOption(MapStyle Style, string Name);

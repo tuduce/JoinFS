@@ -30,11 +30,8 @@ public sealed class MapView : Control
     private static readonly Geometry PlaneShape = Geometry.Parse(
         "M0,-10 L1.8,-5 L1.8,-2.5 L10,2.5 L10,4.5 L1.8,2.5 L1.8,7 L4.5,9 L4.5,10 L0,9 L-4.5,10 L-4.5,9 L-1.8,7 L-1.8,2.5 L-10,4.5 L-10,2.5 L-1.8,-2.5 L-1.8,-5 Z");
 
-    private static readonly IBrush Ground = new SolidColorBrush(Color.Parse("#DDE3E8"));
     private static readonly IBrush MarkerFill = new SolidColorBrush(Color.Parse("#0091CE"));
     private static readonly IPen MarkerOutline = new Pen(Brushes.White, 1.6, lineJoin: PenLineJoin.Round);
-    private static readonly IBrush LabelBackground = new SolidColorBrush(Color.Parse("#E6FFFFFF"));
-    private static readonly IBrush LabelText = new SolidColorBrush(Color.Parse("#1F2933"));
     private static readonly Typeface LabelFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
 
     private readonly MapViewport _viewport = new();
@@ -56,6 +53,8 @@ public sealed class MapView : Control
         FocusableProperty.OverrideDefaultValue<MapView>(true);
         CursorProperty.OverrideDefaultValue<MapView>(new Cursor(StandardCursorType.Hand));
     }
+
+    public MapView() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
     public IReadOnlyList<MapMarker>? Markers
     {
@@ -244,8 +243,11 @@ public sealed class MapView : Control
             _needsFit = false;
         }
 
-        context.FillRectangle(Ground, new Rect(Bounds.Size));
+        Rect all = new(Bounds.Size);
+        context.FillRectangle(this.ThemeBrush("MapGroundBrush"), all);
         DrawTiles(context);
+        // the tiles are bright pictures: the dark theme dims them, under the aircraft
+        context.FillRectangle(this.ThemeBrush("MapShadeBrush"), all);
         DrawMarkers(context);
     }
 
@@ -316,9 +318,9 @@ public sealed class MapView : Control
         if (text.Length == 0)
             return;
 
-        FormattedText label = new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, LabelFace, 11, LabelText);
+        FormattedText label = new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, LabelFace, 11, this.ThemeBrush("MapLabelTextBrush"));
         Rect box = new(at.X + 11, at.Y - label.Height / 2 - 2, label.Width + 8, label.Height + 4);
-        context.DrawRectangle(LabelBackground, null, box, 3, 3);
+        context.DrawRectangle(this.ThemeBrush("MapLabelBackgroundBrush"), null, box, 3, 3);
         context.DrawText(label, new Point(box.X + 4, box.Y + 2));
     }
 }

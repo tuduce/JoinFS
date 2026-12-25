@@ -23,6 +23,8 @@ public sealed class SeekBar : Control
         CursorProperty.OverrideDefaultValue<SeekBar>(new Cursor(StandardCursorType.Hand));
     }
 
+    public SeekBar() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+
     public double Fraction
     {
         get => GetValue(FractionProperty);
@@ -40,13 +42,13 @@ public sealed class SeekBar : Control
 
         // The track clips the filled part, so it keeps the rounded ends.
         Rect track = new(0, centreY - TrackHeight / 2, width, TrackHeight);
-        context.DrawRectangle(Resource("BorderInputBrush"), null, track, TrackHeight / 2, TrackHeight / 2);
+        context.DrawRectangle(this.ThemeBrush("BorderInputBrush"), null, track, TrackHeight / 2, TrackHeight / 2);
         using (context.PushClip(new RoundedRect(track, TrackHeight / 2)))
-            context.DrawRectangle(Resource("AccentBrush"), null, new Rect(0, track.Y, x, TrackHeight));
+            context.DrawRectangle(this.ThemeBrush("AccentBrush"), null, new Rect(0, track.Y, x, TrackHeight));
 
         Point centre = new(x, centreY);
         double radius = HandleSize / 2;
-        context.DrawEllipse(Brushes.White, new Pen(Resource("AccentBrush"), HandleBorder), centre, radius - HandleBorder / 2, radius - HandleBorder / 2);
+        context.DrawEllipse(Brushes.White, new Pen(this.ThemeBrush("AccentBrush"), HandleBorder), centre, radius - HandleBorder / 2, radius - HandleBorder / 2);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -92,7 +94,4 @@ public sealed class SeekBar : Control
         if (Bounds.Width > 0)
             Fraction = e.GetPosition(this).X / Bounds.Width;
     }
-
-    private IBrush Resource(string key) =>
-        this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush ? brush : Brushes.Gray;
 }

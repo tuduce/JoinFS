@@ -173,6 +173,16 @@
                     <CheckBox IsChecked="{Binding AlwaysOnTop}" Content="{l:T 'Always on top'}" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{l:T 'Theme'}" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedThemeOption}" MinWidth="160">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="tvm:ThemeOption">
+                          <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
                     <TextBlock Text="{l:T 'Home map'}" VerticalAlignment="Center" />
                     <ComboBox ItemsSource="{Binding MapStyleOptions}" SelectedItem="{Binding SelectedMapStyleOption}" MinWidth="160">
                       <ComboBox.ItemTemplate>

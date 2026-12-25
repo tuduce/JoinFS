@@ -1212,6 +1212,15 @@
   <data name="Left out of playback. Load the recording again to bring it back." xml:space="preserve">
     <value>Left out of playback. Load the recording again to bring it back.</value>
   </data>
+  <data name="Theme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
   <data name="Home map" xml:space="preserve">
     <value>Home map</value>
   </data>

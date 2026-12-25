@@ -1212,6 +1212,15 @@
   <data name="Left out of playback. Load the recording again to bring it back." xml:space="preserve">
     <value>재생에서 제외되었습니다. 되돌리려면 녹화를 다시 불러오세요.</value>
   </data>
+  <data name="Theme" xml:space="preserve">
+    <value>테마</value>
+  </data>
+  <data name="Light" xml:space="preserve">
+    <value>밝게</value>
+  </data>
+  <data name="Dark" xml:space="preserve">
+    <value>어둡게</value>
+  </data>
   <data name="Home map" xml:space="preserve">
     <value>홈 지도</value>
   </data>
